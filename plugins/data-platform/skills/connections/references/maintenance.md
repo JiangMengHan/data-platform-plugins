@@ -6,6 +6,8 @@
 - 创建可指定小写唯一 `identifier`，留空自动生成，创建后不可修改；该标识也要放入受保护输入计划。创建使用credentialAction=replace；新连接默认禁用，保存不等于测试或启用。
 - MariaDB 使用独立的 `type: "mariadb"`，默认端口 3306；`database` 可留空；填写后，原连接元数据发现及 `data_api_workbench_query` 等受控查询限定该库。SQL 工作台独立会话可访问数据库账号有权访问的其他库，不能把配置当作权限隔离。连接测试识别目标版本，不能将其作为 MySQL 类型使用。
 - 更新先读详情，传id与revision并保留未要求修改的配置；credentialAction=keep沿用密码，replace需要inputRef。密码为空也须显式allowEmptyPassword，不把省略密码解释为清空。
+- 可按用户要求配置非敏感 `sessionParameters`，例如 MySQL 的 `[{"name":"time_zone","value":"+08:00"}]`。名称和值均为文本，最多 24 项，值按字面量处理而非 SQL 表达式；只填写目标数据库和账号支持的会话变量，密码、令牌和密钥仍须通过受保护输入。未配置时不自动下发自定义资源参数；操作自身的只读、结果完整性和原生停止保护仍生效。参数作用于平台使用该连接建立的数据库会话，工作空间脚本自行建立的连接不自动应用。更新时省略保留、传空数组清空；变更会推进运行代次，可能影响 SQL 语义的变更还受连接依赖和未完成读取保护。测试草稿可检查目标数据库是否接受所填参数。
+- 少数会话变量由平台控制，不能在连接中覆盖：MySQL/MariaDB 的 `sql_mode`、`autocommit`、`names`、`character_set_client`、`character_set_connection`、`character_set_results`、`collation_connection`；Doris 的 `sql_mode`、`session_context`；ClickHouse 的 `readonly`、`max_parallel_replicas`、`skip_unavailable_shards`、`result_overflow_mode`；SQL Server 的 `quoted_identifier`、`implicit_transactions`、`textsize`。Doris 参数值不能包含反斜杠。
 - 连接分组非必选。创建连接时可传 `groupId`；更新时省略 `groupId` 保留原分组，传空字符串移除分组，传真实分组 ID 调整分组。变更分组不改变连接语义修订或运行代次。
 - MySQL、MariaDB、SQL Server、ClickHouse 可选择已保存的 SSH 跳板机：先通过 `ssh_bastion_get` 核对跳板机当前版本，根级提供 `ssh: {"bastionId":"<跳板机ID>","versionId":"<当前版本ID>"}`；数据库 host 和 port 是跳板机可访问的目标，域名在跳板机解析，`127.0.0.1` 指跳板机本机。更新时省略 `ssh` 保留原方式，显式 `ssh: {"bastionId":""}` 切回直连。Doris 暂不支持 SSH；工作空间脚本的连接环境变量不注入 SSH 连接。连接测试需要验证 SSH 和数据库完整链路；`ssh_bastion_test` 只测试 SSH 握手与认证。
 - 新增跳板机时先用 `ssh_bastion_host_key` 获取主机公钥类型和 SHA256 指纹，向用户展示并请本人通过可信渠道核对确认。首次观察本身不能证明服务器身份；用户确认前不要测试认证或创建。用确认的指纹填 `hostKeyFingerprint`，测试或连接时平台仍严格核对服务器实际公钥，变化时拒绝，不自动信任新指纹。
@@ -26,7 +28,7 @@
 ```json
 {"name":"<连接名称>","type":"doris","host":"fe1.example","port":9030,"database":"<数据库或空字符串>","username":"<数据库账号>","tlsMode":"disabled","doris":{"strategy":"round_robin","endpoints":[{"host":"fe1.example","port":9030},{"host":"fe2.example","port":9030}]},"poolConfig":{"maxOpen":5,"maxIdle":1,"maxLifetimeSeconds":1800,"maxIdleTimeSeconds":300,"connectTimeoutMillis":5000,"queryTimeoutMillis":30000}}
 ```
-context 只含上述字段、可选 identifier、groupId 和 `ssh:{bastionId,versionId}`，以及 Doris 的 `doris:{strategy,endpoints}`；绝不包含密码/token 或服务端只读字段。groupId 和 ssh 是否提供及其值、Doris 节点列表和证书名称必须与后续业务参数完全一致。使用 SSH 连接替换或测试数据库密码时必须显式提供跳板机 ID 和经核对的 versionId；版本变化后重新申请输入。更新先用 connection_get 取得当前配置，合并本次已授权变更，再把拟使用配置放入 context.connection。页面显示真实目标连接和本次拟使用配置；后续业务参数必须与这份计划一致，改计划就重新申请引用。
+context 只含上述字段、可选 identifier、groupId、`sessionParameters` 和 `ssh:{bastionId,versionId}`，以及 Doris 的 `doris:{strategy,endpoints}`；绝不包含密码/token 或服务端只读字段。groupId、sessionParameters 和 ssh 是否提供及其值、Doris 节点列表和证书名称必须与后续业务参数完全一致。对已有参数的连接更换密码或使用新密码测试时，须在受保护计划和后续调用中明确提供拟使用的 sessionParameters；不能省略后依赖当前配置。使用 SSH 连接替换或测试数据库密码时必须显式提供跳板机 ID 和经核对的 versionId；版本变化后重新申请输入。更新先用 connection_get 取得当前配置，合并本次已授权变更，再把拟使用配置放入 context.connection。页面显示真实目标连接和本次拟使用配置；后续业务参数必须与这份计划一致，改计划就重新申请引用。
 
 请用户核对页面名称、类型、服务器、数据库和账号后填写，再查sensitive_input_status。无密码数据库让用户明确勾选“此连接使用空密码”，不要仅依赖空输入框。就绪后业务工具只传inputRef。引用绑定当前OAuth连接、用户、用途和目标，五分钟/单次；修改用途或断线后不能随意复用。业务失败后先核对结果，再决定是否需重新填写。
 

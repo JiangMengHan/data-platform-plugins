@@ -8,6 +8,8 @@ SQL Server 还支持 `kind:schemas`，提供 `database`、`page` 分页读取包
 
 网页 SQL 工作台只允许受控的只读查询；SQL 未写 LIMIT 时服务端按最大行数改写，并设置时间等预算。受限查询可用 `sql_console_query_start`，传入 `connectionId`、`expectedRuntimeGeneration`、可选 `database`、事先生成的唯一 `attemptId`、`sql` 及可选 `maxRows`。默认最多显示 1000 行、超时 15 秒；用 `sql_console_query_get` 查询状态及结果，`truncated:true` 表示结果还有更多行。结果仅在服务内最多保留 60 秒，也可能因进程内缓存额度不足而未保存，不提供跨重启保证；即使 `phase=succeeded` 也须检查 `resultAvailable`，不可用不是空结果。提交响应丢失时按原编号核对，不重复提交；查不到记录不证明未执行。
 
+数据库会话参数以连接上的配置为准，未配置时不自动设置额外的数据库资源参数；只读、完整性和停止核对所需的保护仍生效。平台侧超时会请求原生停止，不能保证数据库端一定及时停止。
+
 用户要求停止时，用 `sql_console_query_cancel` 传原连接、查询编号及 `confirmed:true` 请求数据库原生取消，再用 `sql_console_query_get` 核对。取消受理不等于查询已经停止；`stop_unknown` 表示证据不足，应按返回的 `leaseId` 到连接的读取租约核对；先通过 `native_read_leases_page` 找到该租约的字符串 ID 和最新 `revision`，再按任务授权调用 `native_read_lease_reconcile`，传原连接 `id`、字符串 `leaseId` 和 `revision`。证据不足仍保持未知，不能因断开或看不到会话推断原查询已停止。后续返回 `stopConfirmed:true` 只表示原读取租约已有停止证据，原查询的结果仍不可用，不能推断其完成或取消结果。数据库及账号权限影响停止能力和证明范围。
 
 `sql_console_execute` 接收 `connectionId`、`expectedRuntimeGeneration`、可选初始 `database`、唯一 `attemptId`、完整 `sql`、`confirmed:true` 和可选 `maxRows`/`maxBytes`，继续支持经本人授权的数据库写入、DDL 和其他命令。每次调用使用独立会话并在调用结束时关闭，不能跨调用保留事务、临时表或变量。平台仅对可证明安全的无状态只读查询在断线时最多自动重试一次，视图等无法证明安全的来源及写入不会自动重放。所有语句均可能产生副作用，包括 SELECT 和存储过程；在用户确认前不得调用。SQL、结果和凭据不得写入普通日志或持久笔记；不得把密码、密钥或其他秘密放进聊天或 MCP 参数，涉及秘密时使用相应的受保护输入功能或由本人通过安全渠道处理。
