@@ -24,7 +24,7 @@ codex plugin marketplace upgrade data-platform-private
 codex plugin add dev-data-platform@data-platform-private
 ```
 
-线上插件使用 `prod-data-platform@data-platform-private`。部分客户端可能在启动时自动刷新，具体时机以实际版本为准。已有同名本地市场的用户应先检查 `codex plugin marketplace list` 中的来源，避免把旧本地来源当成 GitHub 来源。添加仓库不等于获得平台权限；每位用户还需通过宿主的 OAuth 流程使用自己的平台身份。
+线上插件使用 `prod-data-platform@data-platform-private`。测试服和线上插件均已安装时，更新插件统一升级到同一版本；刷新共享市场可能同时更新已安装的两个插件。部分客户端可能在启动时自动刷新，具体时机以实际版本为准。已有同名本地市场的用户应先检查 `codex plugin marketplace list` 中的来源，避免把旧本地来源当成 GitHub 来源。添加仓库不等于获得平台权限；每位用户还需通过宿主的 OAuth 流程使用自己的平台身份。
 
 测试插件连接内网测试服，使用者需具备相应网络访问能力。线上插件只在用户对当前任务明确要求访问线上时使用。
 
