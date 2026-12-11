@@ -25,7 +25,7 @@ description: 通过数据开发平台设计、创建和修改 Apache Doris 库�
 ## 工作顺序
 
 1. 查询 `connection_primary_doris_get` 获取主连接的 `connection.id`、`connection.runtimeGeneration` 和主设置 `revision`；用户明确指定其他 Doris 时，使用 `connection_get({"id":"..."})` 核对类型、启用及可用状态。页面使用主连接；工具也能使用已授权的其他 Doris。不要通过名称猜测连接或重新定向旧操作。
-2. 调用 `doris_sql_query`，带 `connectionId`、`expectedRuntimeGeneration`、`namespace` 和完整 `sql`；绑定主 Doris 时加 `primaryRevision`。先用 `SHOW CATALOGS`、`SHOW DATABASES FROM \`internal\``、`SHOW FULL TABLES FROM \`库\``、`DESCRIBE \`库\`.\`表\``、`SHOW PARTITIONS FROM \`库\`.\`表\``、`SHOW CREATE TABLE \`库\`.\`表\`` 了解现状。结果是有界完整结果，超限或失败不等于空。DDL 为保护敏感信息仅返回能证明安全的内部表或视图；不能读取时报告限制，不绕行读取 Catalog 密码。
+2. 调用 `doris_sql_query`，带 `connectionId`、`expectedRuntimeGeneration`、`namespace` 和完整 `sql`；绑定主 Doris 时加 `primaryRevision`。先用 `SHOW CATALOGS`、`SHOW DATABASES FROM \`internal\``、`SHOW FULL TABLES FROM \`库\``、`DESCRIBE \`库\`.\`表\``、`SHOW PARTITIONS FROM \`库\`.\`表\``、`SHOW CREATE TABLE \`库\`.\`表\`` 了解现状。结果是有界完整结果，超限或失败不等于空。DDL 为保护敏感信息仅返回能证明安全的内部数据库、表或视图定义；不能读取时报告限制，不绕行读取 Catalog 密码。
 3. 确认数据含义、字段、业务主键与更新顺序、数据量和查询、时间字段/时区、保留期、分区和分桶预期、写入方式及可用副本资源。信息不足时明确询问，不凭字段名臆造口径。选择字段、模型、分区、分桶和属性时分别读下列参考：
    - [字段类型、模型和聚合](references/models-and-types.md)
    - [分区、生命周期和分桶](references/partition-and-buckets.md)：先比较手工、自动和动态分区；明确历史回填、清理风险、分桶与版本/平台边界。
@@ -39,6 +39,6 @@ description: 通过数据开发平台设计、创建和修改 Apache Doris 库�
 
 新 Doris SQL 工具拒绝 `DROP`、`DELETE`、`TRUNCATE`，包括 `ALTER ... DROP` 和可识别的嵌套删除；删除库、表、Catalog、分区和清空表由用户在管理页面自行确认。**不要尝试通过 CALL、外部 JDBC 透传、改写语句或其他工具绕过。** 现有数据接口的合法 DELETE 是另一项既有能力，不代表本工具开放删除。
 
-用户已允许在需求明确时配置动态分区和生命周期，也允许 `INSERT OVERWRITE` 或表替换。它们可能清理历史数据或覆盖原数据；解释影响并按需求操作，不把“过滤直接删除”描述为无数据丢失风险。
+动态分区、生命周期、`INSERT OVERWRITE` 或表替换可能清理历史数据或覆盖原数据；先解释具体影响并取得本次明确授权。业务上允许不等于工具已支持：当前 Doris SQL 守卫不接受表替换，不能通过其他工具绕过。对受支持的操作按实际能力执行，不把“过滤直接删除”描述为无数据丢失风险。
 
-当前实现只开放能可靠识别目标和连接范围的库创建/修改、表及视图创建、已识别为同步的表修改、Catalog/库/表刷新及部分 INSERT/UPDATE/MERGE；无法可靠确认的异步表修改、索引创建/构建在发送前拒绝。未识别语法、JDBC 透传和不确定 SQL 模式也会拒绝，不能据此认定其他 Doris 语法均不可用。外部 Catalog 类型除 JDBC 外没有专项适配承诺。数据库权限、连接范围和 Doris 自身能力仍决定最终结果。目标基线为 Doris 4.1；共享测试为 4.0.8-rc02，不能把后者通过等同于全部 4.1 功能验证。
+当前实现只开放能可靠识别目标和连接范围的Catalog 创建/修改、库创建/修改、表及视图创建、已识别为同步的表修改、Catalog/库/表刷新及部分 INSERT/UPDATE/MERGE；无法可靠确认的异步表修改、索引创建/构建在发送前拒绝。未识别语法、JDBC 透传和不确定 SQL 模式也会拒绝，不能据此认定其他 Doris 语法均不可用。外部 Catalog 类型除 JDBC 外没有专项适配承诺。数据库权限、连接范围和 Doris 自身能力仍决定最终结果。目标基线为 Doris 4.1；共享测试为 4.0.8-rc02，不能把后者通过等同于全部 4.1 功能验证。

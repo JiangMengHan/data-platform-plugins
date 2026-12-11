@@ -4,7 +4,7 @@
 
 - 创建/更新使用工具 schema 声明的根级连接配置：type、host、port、username、tlsMode、poolConfig、name/description，以及其他类型按需提供的 database 和 Doris 的 `doris` 节点配置。SQL Server 是实例级连接，不指定默认数据库；数据库权限由账号在 SQL Server 中的权限决定。不要把字段包进 input 或 object；密码永不作为这些字段之一提交。其他数据库不同用途的池分别生效；Doris 每个进程跨所有 FE 共用连接上限，maxOpen 大于 1 时预留 1 个恢复连接。查询仍受本次调用的总时限约束。
 - 创建可指定小写唯一 `identifier`，留空自动生成，创建后不可修改；该标识也要放入受保护输入计划。创建使用credentialAction=replace；新连接默认禁用，保存不等于测试或启用。
-- MariaDB 使用独立的 `type: "mariadb"`，默认端口 3306；`database` 可留空，填写后访问限定于该库。连接测试识别目标版本，不能将其作为 MySQL 类型使用。
+- MariaDB 使用独立的 `type: "mariadb"`，默认端口 3306；`database` 可留空；填写后，原连接元数据发现及 `data_api_workbench_query` 等受控查询限定该库。SQL 工作台独立会话可访问数据库账号有权访问的其他库，不能把配置当作权限隔离。连接测试识别目标版本，不能将其作为 MySQL 类型使用。
 - 更新先读详情，传id与revision并保留未要求修改的配置；credentialAction=keep沿用密码，replace需要inputRef。密码为空也须显式allowEmptyPassword，不把省略密码解释为清空。
 - 连接分组非必选。创建连接时可传 `groupId`；更新时省略 `groupId` 保留原分组，传空字符串移除分组，传真实分组 ID 调整分组。变更分组不改变连接语义修订或运行代次。
 - MySQL、MariaDB、SQL Server、ClickHouse 可选择已保存的 SSH 跳板机：先通过 `ssh_bastion_get` 核对跳板机当前版本，根级提供 `ssh: {"bastionId":"<跳板机ID>","versionId":"<当前版本ID>"}`；数据库 host 和 port 是跳板机可访问的目标，域名在跳板机解析，`127.0.0.1` 指跳板机本机。更新时省略 `ssh` 保留原方式，显式 `ssh: {"bastionId":""}` 切回直连。Doris 暂不支持 SSH；工作空间脚本的连接环境变量不注入 SSH 连接。连接测试需要验证 SSH 和数据库完整链路；`ssh_bastion_test` 只测试 SSH 握手与认证。
@@ -34,4 +34,4 @@ context 只含上述字段、可选 identifier、groupId 和 `ssh:{bastionId,ver
 
 主Doris仅在用户明确要求时修改；它只是默认选择，不改变已有接口的固定绑定。保留凭据撤销前，通过 `connection_credential_versions` 按连接 ID 和游标分页核对真实 `versionId`、当前版本标志及读取、Doris SQL、Stream Load、定时导入的保留占用；`importPins:null` 表示该类占用不可观察，不能当作零。撤销当前凭据会使连接不可用，撤销被占用的保留凭据可能阻碍原操作核对；现有撤销动作不会因占用自动拒绝，须先向用户说明影响并明确确认。占用和版本列表是当时观察，不代表锁定后不会变化。
 
-连接依赖可用 `connection_dependencies` 的 page/pageSize 分页；正在核对原生读取占用时优先用 `native_read_leases_page`，按 `nextCursor` 逐页读取本人管理员可见事实。结果为非快照的实时观察，不以空页、超时或租约未列出推断外部读取已停止。
+连接依赖可用 `connection_dependencies` 的 page/pageSize 分页；正在核对原生读取占用时优先用 `native_read_leases_page`，按 `nextCursor` 逐页读取本人管理员可见事实。结果为非快照的实时观察，不以空页、超时或租约未列出推断外部读取已停止。需要主动核对时，按具体任务授权调用 `native_read_lease_reconcile`，传原连接 `id`、从列表取得的字符串 `leaseId` 和该租约最新 `revision`；只有充分停止证据才会记为 stopped，证据不足继续保持未知。

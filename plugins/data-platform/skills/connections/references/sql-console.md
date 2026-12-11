@@ -6,9 +6,9 @@ SQL Server 还支持 `kind:schemas`，提供 `database`、`page` 分页读取包
 
 跨页不是一致性快照，对象变化可能导致重复或遗漏；分页结果单页超出字节限制时整体失败，不能将部分结果当作完整页。数据库及旧字段列表的截断须单独处理。SQL Server 的列库结果可见不代表能够进入该库；`database_access_denied` 表示本次访问被拒，不能视为空库。元数据结果可能受账号权限过滤，空列表不能证明对象不存在。原 `connection_namespaces`、`connection_tables`、`connection_columns` 保留各自的固定库范围。SQL 执行使用所选已保存连接的数据库账号；实际权限由数据库账号决定，不能把受控查询工具的固定库限制视为该账号本身的权限边界。先核对环境、连接 ID、当前 `runtimeGeneration` 和数据库，再向用户展示完整 SQL 及目标，取得本次明确确认。平台账号须为管理员；工具连接授权不等于业务写入或连接线上的授权。
 
-网页 SQL 工作台只允许受控的只读查询；SQL 未写 LIMIT 时服务端按最大行数改写，并设置时间等预算。受限查询可用 `sql_console_query_start`，传入 `connectionId`、`expectedRuntimeGeneration`、可选 `database`、事先生成的唯一 `attemptId`、`sql` 及可选 `maxRows`。默认最多显示 1000 行、超时 15 秒；用 `sql_console_query_get` 查询状态及结果，`truncated:true` 表示结果还有更多行。结果仅在服务内短暂保留，不提供跨重启保证。提交响应丢失时按原编号核对，不重复提交；查不到记录不证明未执行。
+网页 SQL 工作台只允许受控的只读查询；SQL 未写 LIMIT 时服务端按最大行数改写，并设置时间等预算。受限查询可用 `sql_console_query_start`，传入 `connectionId`、`expectedRuntimeGeneration`、可选 `database`、事先生成的唯一 `attemptId`、`sql` 及可选 `maxRows`。默认最多显示 1000 行、超时 15 秒；用 `sql_console_query_get` 查询状态及结果，`truncated:true` 表示结果还有更多行。结果仅在服务内最多保留 60 秒，也可能因进程内缓存额度不足而未保存，不提供跨重启保证；即使 `phase=succeeded` 也须检查 `resultAvailable`，不可用不是空结果。提交响应丢失时按原编号核对，不重复提交；查不到记录不证明未执行。
 
-用户要求停止时，用 `sql_console_query_cancel` 传原连接、查询编号及 `confirmed:true` 请求数据库原生取消，再用 `sql_console_query_get` 核对。取消受理不等于查询已经停止；`stop_unknown` 表示证据不足，应按返回的 `leaseId` 到连接的读取租约核对，不能因断开或看不到会话推断原查询已停止。后续返回 `stopConfirmed:true` 只表示原读取租约已有停止证据，原查询的结果仍不可用，不能推断其完成或取消结果。数据库及账号权限影响停止能力和证明范围。
+用户要求停止时，用 `sql_console_query_cancel` 传原连接、查询编号及 `confirmed:true` 请求数据库原生取消，再用 `sql_console_query_get` 核对。取消受理不等于查询已经停止；`stop_unknown` 表示证据不足，应按返回的 `leaseId` 到连接的读取租约核对；先通过 `native_read_leases_page` 找到该租约的字符串 ID 和最新 `revision`，再按任务授权调用 `native_read_lease_reconcile`，传原连接 `id`、字符串 `leaseId` 和 `revision`。证据不足仍保持未知，不能因断开或看不到会话推断原查询已停止。后续返回 `stopConfirmed:true` 只表示原读取租约已有停止证据，原查询的结果仍不可用，不能推断其完成或取消结果。数据库及账号权限影响停止能力和证明范围。
 
 `sql_console_execute` 接收 `connectionId`、`expectedRuntimeGeneration`、可选初始 `database`、唯一 `attemptId`、完整 `sql`、`confirmed:true` 和可选 `maxRows`/`maxBytes`，继续支持经本人授权的数据库写入、DDL 和其他命令。每次调用使用独立会话并在调用结束时关闭，不能跨调用保留事务、临时表或变量。平台仅对可证明安全的无状态只读查询在断线时最多自动重试一次，视图等无法证明安全的来源及写入不会自动重放。所有语句均可能产生副作用，包括 SELECT 和存储过程；在用户确认前不得调用。SQL、结果和凭据不得写入普通日志或持久笔记；不得把密码、密钥或其他秘密放进聊天或 MCP 参数，涉及秘密时使用相应的受保护输入功能或由本人通过安全渠道处理。
 

@@ -32,7 +32,7 @@ SQL Server 的视图或计算列可能包含间接执行，单凭本地会话消
 
 MariaDB 读取停止状态未知时，平台无法可靠识别断线后的原实例，自动核对会保留 `stop_unknown`；原租约及凭据保持占用，可能阻止连接改换或删除。不能仅凭会话列表缺失断定已停止，也不自动重放。
 
-固定数据库的 MySQL、MariaDB 或 Doris 连接的元数据发现及受控查询只覆盖该数据库。独立 SQL 工作台按所选连接的数据库账号权限执行用户确认的 SQL，不能把受控查询的库范围误认为数据库账号本身的权限边界。MySQL、MariaDB、ClickHouse 原始 DDL 可能包含外部连接凭据，当前元数据工具不提供；SQL Server 表只返回不包含默认值的结构摘要，视图 DDL 不提供。Doris 元数据工具仅返回能够证明安全的 DDL。查询分析不返回原始 DDL；不得使用工作台绕开凭据保护。
+固定数据库的 MySQL、MariaDB 或 Doris 连接，原 `connection_namespaces`、`connection_tables`、`connection_columns` 等元数据工具和 `data_api_workbench_query` 等原受控查询限于该库。独立 SQL 工作台的 `sql_console_query_start` 和 `sql_console_execute` 使用数据库账号权限，可选择账号允许的其他库；前者仍只能执行受限只读查询，后者可执行明确授权的写入和 DDL。连接配置不能替代数据库账号的权限隔离。MySQL、MariaDB、ClickHouse 原始 DDL 可能包含外部连接凭据，当前元数据工具不提供；SQL Server 表只返回不包含默认值的结构摘要，视图 DDL 不提供。Doris 元数据工具仅返回能够证明安全的 DDL。查询分析不返回原始 DDL；不得使用工作台绕开凭据保护。
 
 版本用途：
 

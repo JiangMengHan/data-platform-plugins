@@ -18,6 +18,6 @@ UNION_QUERY对应union定义：
 ```json
 {"mode":"ALL","fields":[{"property":"id","fieldType":"NUMBER"}],"sources":[{"alias":"a","mappings":[{"property":"id","sourceType":"FIELD","sourceField":"id"}]},{"alias":"b","mappings":[{"property":"id","sourceType":"FIELD","sourceField":"id"}]}]}
 ```
-union.sources的别名与顶层sources对应，mode为ALL或DISTINCT；映射也可用sourceType=STATIC及value为JSON值。未映射的目标为空，但每个目标至少有一个来源映射。不能将union.sources当成顶层API来源。
+union.sources的别名与顶层sources对应，mode为ALL或DISTINCT；STATIC的value须为非null JSON值，每个来源至少有一个映射。未映射的目标为空，但每个目标至少有一个来源映射。DISTINCT先投影再按JSON值表示去重：例如数字10与10.0的精度表示不同，不合并；字符串与数字也不同，日期时间按原字符串比较。不能把它当作数据库的数值或时间等价比较，也不能将union.sources当成顶层API来源。
 
 保存、发布、启用及完整FINAL按基本查询流程；依赖版本固定，调用不允许临时换来源。responseFields省略时从join.fields[].column或union.fields生成，显式声明时须与最终表结构一致。

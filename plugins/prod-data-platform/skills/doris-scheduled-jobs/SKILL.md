@@ -15,7 +15,7 @@ description: 线上：通过数据开发平台创建、查看和管理 Doris 原
 
 本技能管理 Doris 自己调度的 INSERT Job，区别于 Routine Load、Streaming Job、物化视图刷新及平台轻量调度。创建或评估时间规则时先读[官方语法、参数与平台限制](references/scheduled-job-reference.md)。普通定时 Job 没有修改或删除重建接口；不要把两个独立操作说成原子修改。
 
-1. 用 `connection_primary_doris_get` 核对主连接 ID、运行代次、主设置修订，以及连接未限定数据库；定时 Job 是集群级资源，选择数据库不构成隔离。用 `doris_scheduled_job_context` 获取时区，按需借现有 Doris SQL Query 只读核实可访问的源、目标表和字段。
+1. 用 `connection_primary_doris_get` 核对主连接 ID、运行代次、主设置修订，以及连接未限定数据库；定时 Job 是集群级资源，选择数据库不构成隔离。用 `doris_scheduled_job_context` 获取时区；会话时区为 `SYSTEM`、空值或不可安全引用时工具会拒绝，须报告无法可靠确认并由获授权管理员处理，不能猜测时区或拿 `system_time_zone` 冒充。按需借现有 Doris SQL Query 只读核实可访问的源、目标表和字段。
 2. `doris_scheduled_job_list` 用连接上下文、筛选与分页查看现存作业；`doris_scheduled_job_get` 按 Job ID 和名称核对，`doris_scheduled_job_tasks` 查看 Doris 当前保留的任务。ID 使用字符串。作业状态、一次 Task 状态和数据可见性是不同事实；历史会清理，查询不到不等于从未执行。
 3. 根据用户授权与业务口径编写完整 `CREATE JOB ... ON SCHEDULE ... DO INSERT INTO ... SELECT ...`，明确目标、时间及时区、数据范围、重复写入影响和跳过周期的可能性。`doris_scheduled_job_create` 传同一完整 SQL、默认数据库、上下文、`expectedTimeZone`、唯一 `attemptId` 和 `confirmed:true`；不传表单参数让后端拼 SQL。服务端只接受可证明安全的语法与范围，见参考文档。
 4. `doris_scheduled_job_pause`、`doris_scheduled_job_resume`、`doris_scheduled_job_drop` 传当前 Job ID、名称、上下文、唯一 `attemptId` 和 `confirmed:true`；删除还要传完全相同的 `confirmationName`。`doris_scheduled_job_task_cancel` 另传运行中的 `taskId`。暂停会中断运行任务；删除停止并删除作业；取消 Task 不暂停后续周期。

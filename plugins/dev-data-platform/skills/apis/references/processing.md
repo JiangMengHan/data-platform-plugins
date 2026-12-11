@@ -12,7 +12,7 @@ DATA_API字典使用property/sourceType/apiId/versionId，不含options；先用
 
 字典候选支持 `keyword`、`page`、`pageSize` 和 `cursor`；返回的 `total` 是本页符合条件的候选数，`hasMore` 表示筛选后的资源仍有后续页。下一页传回 `nextCursor` 作为 `cursor`：按接口 ID 递增读取，不会因前面新增或删除接口而重复；游标之前新增的接口需重新搜索。某页可能没有合格候选但仍有后续页，不应把这一页的 `total` 当作全部候选数。
 
-summary例：`{"mode":"FINAL_AGGREGATE","label":"合计","items":[{"property":"amount","strategy":"SUM"}]}`。RESULT_AGGREGATE在加工前，FINAL_AGGREGATE在后；策略COUNT/SUM/AVG/MIN/MAX，SUM/AVG要求NUMBER且非数组，每个property一次。SUMMARY_API需固定apiId/versionId，requestMappings为子参数→本参数，staticParams为子参数→值，responseMappings为本输出→子输出。其余复杂模式先读取既有定义，不能凭名称猜字段。
+summary例：`{"mode":"FINAL_AGGREGATE","label":"合计","items":[{"property":"amount","strategy":"SUM"}]}`。RESULT_AGGREGATE在加工前，FINAL_AGGREGATE在后；策略COUNT/SUM/AVG/MIN/MAX，SUM/AVG要求NUMBER且非数组，每个property一次。COUNT只统计该字段非null的行；AVG排除null并按四位小数四舍五入。没有非null值时COUNT和SUM为0，AVG/MIN/MAX为null；MIN/MAX不支持对象或数组。SUMMARY_API需固定apiId/versionId，requestMappings为子参数→本参数，staticParams为子参数→值，responseMappings为本输出→子输出。其余复杂模式先读取既有定义，不能凭名称猜字段。
 
 ## 脚本
 
@@ -26,4 +26,4 @@ JavaScript使用普通Number，unsafe整数会被拒绝。高精度业务值由S
 
 只缓存源结果，不能将旧FINAL作为新的加工结果。SQL_QUERY的cache可用NONE（无其他配置）或`{"strategy":"DURATION","durationSeconds":60}`。缓存命中仍执行当前FINAL处理。
 
-FIXED_TIME需fixedTime与业务时区；DATE_SPLIT/HISTORICAL_PERMANENT还有参数/输出字段约束，需要针对任务读取实际现有配置及服务端校验，不根据示例杜撰范围。缓存运维先列表/元数据，用户明确需要才读内容；失效、删除、预热等变更按工具要求固定版本与确认。
+FIXED_TIME的fixedTime使用HH:mm:ss，按平台固定业务时区Asia/Shanghai解释，不提交calendarZone等时区字段；DATE_SPLIT/HISTORICAL_PERMANENT还有参数/输出字段约束，需要针对任务读取实际现有配置及服务端校验，不根据示例杜撰范围。缓存运维先列表/元数据，用户明确需要才读内容；失效、删除、预热等变更按工具要求固定版本与确认。

@@ -39,7 +39,7 @@ FROM KAFKA (
 
 保留过期：比较作业的**下一个所需 offset**与 Kafka 每个分区的最早可读位置；若所需位置更早，对应消息已不能从该 Topic 当前日志获取。先从上游留存、归档或备份恢复缺失消息并按稳定业务键做对账，再决定是否调整有效起点。把起点直接跳到 earliest/latest 会跳过已清理区间；`OFFSET_BEGINNING` 也只是当前保留区间的开头。具体 OFFSET 调整须用户确认，暂停后执行 ALTER 并核对，不自动重放。
 
-当前 data-platform 插件不提供 Kafka 分区边界工具。经授权后可由 Kafka 管理员查询；例如 Kafka 3.4 自带脚本的 `--time -2` 查询各分区最早可读 offset、`--time -1` 查询末尾 offset：
+先核对平台配置的 Kafka 集群与原 Routine Load 来源为同一集群及 Topic；可用 `kafka_topic_offsets` 分别以 `EARLIEST` 和 `LATEST` 查询各分区边界，结果为当次观察且跨次不是快照。平台集群不对应或工具不可用时，再按授权评估其他查询方式；例如由 Kafka 管理员使用 Kafka 3.4 自带脚本的 `--time -2` 查询各分区最早可读 offset、`--time -1` 查询末尾 offset：
 
 ```sh
 kafka-get-offsets.sh --bootstrap-server <broker> --topic <topic> --time -2

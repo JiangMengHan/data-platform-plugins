@@ -13,10 +13,10 @@ description: 测试服：在数据开发平台管理企业微信 Webhook 与邮�
 
 ## 渠道
 
-- `notification_channel_list` 支持 `type`（`WECOM` / `EMAIL_GROUP`）和 `keyword`。Webhook 渠道只返回 `urlSummary` 脱敏摘要，永远不要索取或猜测完整地址。
+- `notification_channel_list` 支持 `type`（`WECOM` / `EMAIL_GROUP`）、`keyword` 和 `status`（默认 `ACTIVE`，亦可 `DELETED` / `ALL`）。删除为软删除；需要恢复时先查已删除渠道，再以当前 `revision` 和确认调用 `notification_channel_restore`，恢复后仍停用。Webhook 渠道只返回 `urlSummary` 脱敏摘要，永远不要索取或猜测完整地址。
 - 新增 `WECOM` 时先调用 `sensitive_input_begin`：`action=notification_webhook_create`，`target` 为渠道名，`context.notification` 包含与后续 `input` 一致的 `name`、`description`、`enabled`、`messageType`（`TEXT` / `MARKDOWN_V2`）、`mentionAll` 和 `revision:0`。请本人打开返回的受保护网页填写企业微信机器人地址；就绪后调用 `notification_channel_create`，传相同非秘密 `input`、`inputRef` 和 `confirmed:true`。地址不得放入聊天或工具参数，平台加密保存并只返回脱敏摘要。`EMAIL_GROUP` 使用 1–50 个合法 `recipients`，不传 `inputRef`。
-- 优先使用 `notification_channel_patch` 修改部分字段：传 `id`、最新 `revision`、`patch` 和 `confirmed:true`，省略字段保持原值，Webhook 不可通过 patch 更换。`notification_channel_update` 是完整替换，必须传完整非秘密 `input`，缺省字段会使用零值；默认保留原 Webhook。需要更换时，先用 `action=notification_webhook_update`、`target=渠道 ID`、`context.notification`（包含新配置和当前 `revision`）建立受保护输入，并在完整更新时传 `inputRef`。页面与提交内容、目标、用户和连接必须一致。启停优先用 `notification_channel_set_enabled_checked`，传最新 `revision` 并明确传 `enabled:true/false`。删除只传 `id` 和 `confirmed:true`，被任务版本或未终结投递引用时拒绝删除。
-- `notification_channel_test` 向渠道发送固定测试消息；`requestId` 用于结果未知时核对，`status` 为 `SUCCEEDED` 才代表渠道可用。
+- 优先使用 `notification_channel_patch` 修改部分字段：传 `id`、最新 `revision`、`patch` 和 `confirmed:true`，省略字段保持原值，Webhook 不可通过 patch 更换。`notification_channel_update` 是完整替换，必须传完整非秘密 `input`，缺省字段会使用零值；默认保留原 Webhook。需要更换时，先用 `action=notification_webhook_update`、`target=渠道 ID`、`context.notification`（包含新配置和当前 `revision`）建立受保护输入，并在完整更新时传 `inputRef`。页面与提交内容、目标、用户和连接必须一致。启停优先用 `notification_channel_set_enabled_checked`，传最新 `revision` 并明确传 `enabled:true/false`。删除只传 `id` 和 `confirmed:true`，被当前或待发布任务配置、活动或待核对运行所用版本、待发送或发送中投递引用时拒绝删除；普通历史版本和终结投递不因此阻塞。
+- `notification_channel_test` 向渠道发送固定测试消息；`requestId` 用于结果未知时核对，`status=SUCCEEDED` 只表示本次测试被渠道接受；测试允许停用渠道，正式投递还须核对渠道是否启用。SMTP 接受也不保证最终送达。
 
 ## 任务通知
 
@@ -29,11 +29,11 @@ description: 测试服：在数据开发平台管理企业微信 Webhook 与邮�
 
 ## 系统公告
 
-`notification_announcement_send` 传 `input`：
+`notification_announcement_send` 顶层传新的 32 位小写十六进制 `requestId`（同时作为公告 ID）、`confirmed:true` 和 `input`。受理后异步投递，用公告 ID 查看各投递状态；响应未知先按原公告 ID 核对，不直接重发。`input` 包含：
 
 - `title`、`content`、`contentType`（`TEXT` / `HTML`）。
-- `recipientScope`：`ALL_USERS`（平台全部启用用户，邮件密送，最多 500 人）或 `EMAIL_GROUPS`（配合 `emailGroupIds`）。
-- `webhookChannelIds`：可选，同时发送企业微信；企业微信收到纯文本正文。
+- `recipientScope`：`ALL_USERS`（平台全部启用用户，邮件密送）或 `EMAIL_GROUPS`（配合 `emailGroupIds`）；两种范围去重后的收件人总数均为 1–500 人。
+- `webhookChannelIds`：可选，同时发送企业微信。正文原样进入投递，HTML 不自动转纯文本；按渠道配置发送 text 或 markdown_v2，分别最多 2048 或 4096 字节，超长会截断。
 
 发送前先使用 `notification_announcement_preview`，`input` 传相同的 `recipientScope`、`emailGroupIds`、`webhookChannelIds`，向用户确认范围、人数与渠道；预览不发送消息或返回收件人地址。把返回的 `audienceToken` 原样用于 `notification_announcement_send`，平台在受理时复核当前用户、收件人集合和渠道修订。渠道或用户目录变化、服务重启后需重新预览，不能猜测令牌或复用旧确认。使用令牌的投递固定渠道修订；派发前修订已变化时标记失败且不发送，匹配时使用已核对的渠道快照；邮件收件人使用受理时快照。未传令牌的旧调用保持原有派发行为。公告正文与收件人明细不进入审计；不要将密码、令牌或敏感凭据写入公告。需要筛选历史时优先 `notification_announcement_summaries`，正文按需使用 `notification_announcement_get`；原 `notification_announcement_list` 仍返回完整历史。
 

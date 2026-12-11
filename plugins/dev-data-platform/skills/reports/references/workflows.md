@@ -28,7 +28,7 @@
 
 用 `report_query` 查询完整 FINAL，不能传数据接口 ID、数据接口版本或 SQL。选项源使用同一 `report_query` 及 `OPTION` 绑定 key，`paramsJSON` 通常为 `{}`；该接口返回的数组或 JSON 不能误作主表结果。查询条件错误的 `fieldErrors` 可包含 `parameter` 和稳定原因，按字段修正，不复制输入值到日志。普通查询只接受当前已启用的发布版本；查看已保存的历史版本使用管理员预览入口。旧 `publicationId`、停用、归档、会话失效或接口契约不兼容会明确失败；先重新读取当前报表及接口状态，再由管理员修复配置。
 
-发布数据接口版本前，可调用 `report_api_impact`，传接口资源 `apiId` 与待发布的接口保存 `versionId`；`checkedReportCount` 是实际检查的关联已发布报表数，结果列出其中不兼容的报表、绑定和字段，`apiRevision` 是检查时接口管理修订，`truncated:true` 表示检查不完整。它是时点预检，不阻止发布、不代替发布并发检查；报表或接口发生并发修改时重新检查。
+发布数据接口版本前，可调用 `report_api_impact`，传接口资源 `apiId` 与待发布的接口保存 `versionId`；`checkedReportCount` 是实际检查的关联已发布报表数，结果列出其中不兼容的报表、绑定和字段，`apiRevision` 是检查时接口管理修订，`truncated:true` 表示检查不完整。还须检查 `parametersCompared`；为 false 时旧发布契约不可用，面板新旧参数未比较，即使未截断且 `reports` 为空也不能认定参数兼容，应人工核对。它是时点预检，不阻止发布、不代替发布并发检查；报表或接口发生并发修改时重新检查。
 
 用户实际发起导出时，`report_export` 接收 `{id,attemptId,publicationId,bindingKey,apiVersionId,confirmed:true}`；`attemptId` 由调用方生成并保存（32 位小写十六进制），同一操作者与 `attemptId` 的相同内容只返回原回执且不重复成功审计，不同内容冲突。`apiVersionId` 必须来自刚才成功查询结果的 `versionId`，只是检查结果是否过期，不是选择接口版本。响应丢失时用 `report_export_evidence` 按原 `id` 和 `attemptId` 核对本人是否曾登记；`status=unknown` 不证明未执行，不要重新提交。该历史事实不授予下载权限；`report_export_receipt` 仍复核当前报表及接口版本。导出工具只登记意图及权限复核，不返回文件、不代表文件已保存；如果需要交付 Excel，仍需使用受控客户端对同一完整结果生成文件。
 
