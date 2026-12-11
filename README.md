@@ -1,6 +1,6 @@
 # 数据开发平台 Codex 插件
 
-本仓库独立维护数据开发平台的 Codex 插件，同时作为私有 Git 插件市场。测试服和线上插件分别连接各自环境；平台服务、插件发布和用户授权相互独立。
+本仓库独立维护数据开发平台的 Codex 插件，同时作为公开 Git 插件市场。测试服和线上插件分别连接各自环境；平台服务、插件发布和用户授权相互独立。
 
 | 测试服 | 线上 |
 | --- | --- |
@@ -8,10 +8,10 @@
 
 ## 安装与更新
 
-先取得此私有 GitHub 仓库的读取权限，并配置本机 Git 的 GitHub 认证。以下使用 SSH 地址，需先为自己的 GitHub 账号配置 SSH 密钥；也可以使用已配置 Git 凭据的 HTTPS 地址。在 Codex 插件界面添加仓库地址、选择 `main`，或使用：
+在 Codex 插件界面添加公开的 GitHub 仓库地址、选择 `main`，或使用：
 
 ```bash
-codex plugin marketplace add ssh://git@github.com/JiangMengHan/data-platform-plugins.git --ref main
+codex plugin marketplace add https://github.com/JiangMengHan/data-platform-plugins.git --ref main
 codex plugin add dev-data-platform@data-platform-private
 # 需要线上插件时：
 codex plugin add prod-data-platform@data-platform-private
