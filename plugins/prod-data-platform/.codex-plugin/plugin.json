@@ -1,0 +1,28 @@
+{
+  "name": "prod-data-platform",
+  "description": "线上专用插件。通过本人平台账号管理工作空间、业务知识、数据连接、数据接口、报表、数据导出、定时任务、通知中心与数据 ETL，并管理 Doris、Kafka 和诊断服务器。",
+  "author": {
+    "name": "Data Platform Team"
+  },
+  "version": "0.1.97",
+  "skills": "./skills/",
+  "mcpServers": "./.mcp.json",
+  "interface": {
+    "displayName": "数据开发平台（线上）",
+    "shortDescription": "线上：数据开发平台",
+    "developerName": "Data Platform Team",
+    "category": "Productivity",
+    "brandColor": "#1119B8",
+    "composerIcon": "./assets/icon.png",
+    "logo": "./assets/icon.png",
+    "capabilities": [
+      "Read",
+      "Write"
+    ]
+  },
+  "extensions": {
+    "com.openai": {
+      "onboardingSkill": "./skills/connect/SKILL.md"
+    }
+  }
+}

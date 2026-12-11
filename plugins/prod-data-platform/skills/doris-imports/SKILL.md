@@ -1,0 +1,56 @@
+---
+name: prod-data-platform-doris-imports
+description: 线上：通过数据开发平台管理主 Doris 的 Routine Load 作业，使用持久分片协议执行 Stream Load，并理解导入参数和状态。
+---
+
+**当前环境：线上。** 只有用户对当前任务明确要求连接线上时才使用 `prod-data-platform` 对应的 MCP 工具；不混用测试服，未明确时先询问。
+
+# Doris 导入管理
+
+需要多项关联业务操作共同完成当前任务时，先遵循[多操作任务的方案与确认](../task-planning/SKILL.md)，澄清需求、统一展示详细方案并取得用户明确认可后再执行；制定方案所需的只读核对按该技能处理。
+
+规划或新建导入作业与数据链路时，先读取[多项目数据开发规范](../development-standards/SKILL.md)；沿用已有 Topic、表和其他资源的真实名称及配置。
+
+涉及业务数据或资源用途时，按[业务知识工作流](../knowledge/SKILL.md)优先检索，并主动记录用户披露的长期项目和平台事实。
+
+先调用 `connection_primary_doris_get`，取返回的 `connectionId`、`connection.runtimeGeneration`、主设置 `revision` 和数据库范围；主连接未设置、不可用或用户无管理员权限时说明原因，不切换身份或绕过。使用 `doris_sql_query` 安全查询内部 Catalog 的数据库列表。
+
+### 暂停、恢复和停止
+
+- **暂停 `PAUSE`**：暂时中止调度，作业仍可管理；只有 `PAUSED` 状态可调用 `doris_routine_load_resume_checked` 恢复，通常从原消费进度继续。已派发的子任务可能继续完成，故不能保证暂停确认时数据立即停止变化；Kafka 数据保留不足也可能导致恢复失败。参考官方 [PAUSE ROUTINE LOAD](https://doris.apache.org/docs/4.x/sql-manual/sql-statements/data-modification/load-and-export/PAUSE-ROUTINE-LOAD/) 和 [RESUME ROUTINE LOAD](https://doris.apache.org/docs/4.x/sql-manual/sql-statements/data-modification/load-and-export/RESUME-ROUTINE-LOAD/)。
+- **停止 `STOP`**：永久终止当前作业，状态为 `STOPPED`，不能通过 `RESUME` 重启；从作业生命周期看相当于移出活动任务，若以后还要导入，必须创建新的作业，并重新确认 Kafka 起始 offset 等配置，避免重复或漏读。停止本身不会删除已导入的目标表数据或 Kafka Topic。不要把停止当作“暂时停一下”；参考官方 [STOP ROUTINE LOAD](https://doris.apache.org/docs/4.x/sql-manual/sql-statements/data-modification/load-and-export/STOP-ROUTINE-LOAD/)。
+- **查找停止的作业**：管理页面默认不勾选“包含历史”，停止后请在对应数据库勾选该项再查询。MCP 使用 `doris_routine_load_list` 时须显式传 `includeHistory:true`，对应 Doris 的 `SHOW ALL ROUTINE LOAD`；仅在 Doris 仍保留该历史时可查。未查到不能证明作业从未存在或已导入数据被删除。参考官方 [SHOW ROUTINE LOAD](https://doris.apache.org/docs/4.x/sql-manual/sql-statements/data-modification/load-and-export/SHOW-ROUTINE-LOAD/)。
+
+查询终态作业示例，连接和修订值须替换为当次读取的实际值：
+
+```json
+{"connectionId":"<connectionId>","expectedRuntimeGeneration":2,"primaryRevision":3,"database":"<数据库>","state":"STOPPED","includeHistory":true,"page":1,"pageSize":20}
+```
+
+- `doris_routine_load_list` 传 `connectionId`、`expectedRuntimeGeneration`、`primaryRevision`、`database`、`page`、`pageSize`，可选 `keyword`、`state`、`includeHistory`。先指定数据库；名称包含筛选和状态筛选在有界完整结果上执行。超出服务端上限明确失败，不能当作空列表或完整结果。`includeHistory` 只包含 Doris 仍保留的终态作业，不保证永久历史。
+- `doris_routine_load_tasks` 传相同固定上下文及列表返回的 `jobId`、`jobName`。查询前后核对 ID，但 Doris 不提供按 ID 原子查询语义，外部并发重建仍可能造成竞态。`STOPPED` / `CANCELLED` 作业不能查询当前子任务，平台返回 `doris_routine_tasks_unavailable`；请用 `includeHistory:true` 查看仍保留的作业历史。空列表表示当前无可见子任务，错误不表示空。
+- `doris_sql_query` 也支持经库范围检查的 `SHOW [ALL] ROUTINE LOAD`、`SHOW ROUTINE LOAD TASK` 和 `SHOW LOAD`；返回列经筛选，Routine Load 的原始连接属性、进度 JSON 和错误不直接返回。需要结构化进度、属性与暂停原因时仍使用上述专用工具。原始 `SHOW CREATE ROUTINE LOAD` 未开放，不能据此绕开凭据保护。
+- 用户明确确认后，使用 `doris_routine_load_pause_checked`、`doris_routine_load_resume_checked`、`doris_routine_load_stop_checked` 操作当前作业，传相同固定上下文、列表返回的 `jobId` / `jobName`、`confirmed:true`，以及调用前生成并保存的唯一 32 位小写十六进制 `attemptId`。暂停适用于运行中或待调度，恢复仅适用于已暂停，停止不可恢复且须传 `confirmationName` 等于完整作业名。发送前再次核对作业 ID、状态及可安全读取的属性；Doris 按名称执行，外部并发仍有无法消除的竞态。响应丢失时用 `doris_routine_load_attempt_get` 按原连接和 `attemptId` 查本人原操作，再按原操作编号及作业状态核对；无记录仍为未知，尝试编号不是幂等键，不能自动重放。
+- 创建和修改由用户或 Agent 编写、向用户完整展示并确认单条 SQL，调用 `doris_sql_execute`；传主连接 ID、运行代次、主设置修订、`namespace:{catalog:"internal",database:"库名"}` 和 `confirmed:true`。单表创建使用 `CREATE ROUTINE LOAD ... ON 表 ... FROM KAFKA`；单流多表省略 `ON`，须另传 `routineMultiTableConfirmed:true`，确认 Kafka 消息可以选择当前数据库中 Doris 账号有权写入的动态目标表，也包括将来新增的表。平台没有消息级表白名单，不能描述成只会写预先列出的几张表。修改使用 `ALTER ROUTINE LOAD`，须先暂停，再传列表中的 `routineJobId`。平台不自动暂停或恢复。修改 Kafka 分区 offset 可能跳读或重复消费，必须在确认时说明；未设置起始位置时，应按照所用 Doris 版本的默认规则解释，不代替用户假设。
+- Kafka 密码、私钥等不得出现在普通 SQL 或聊天里。对每个敏感属性使用单独的字符串字面量 `'__DATA_PLATFORM_ROUTINE_SECRET_1__'` 至 `'__DATA_PLATFORM_ROUTINE_SECRET_8__'`；无法识别为已知非敏感项的参数同样按敏感处理。每个槽位单独调用 `sensitive_input_begin`，`action` 为 `doris_routine_sql`、`target` 为连接 ID，`context.dorisSql` 包含 `connectionId`、`runtimeGeneration`、`primaryRevision`、`catalog`、`database`、完整非秘密 `sql`、`routineSecretSlot`；修改时额外提供 `routineJobId`。让用户本人打开返回网页填写，再将各引用以 `routineSecrets:[{slot,inputRef}]` 传给 `doris_sql_execute`。SQL、连接、主设置、作业 ID 或槽位变化时重新申请；引用一次性有效。不要要求用户在聊天中粘贴秘密，也不要用脱敏的 `SHOW CREATE` 内容推测原凭据。
+- 每次调用 `doris_sql_execute` 前生成并保存新的 32 位小写十六进制 `attemptId`，提交时一并提供；它只用于查证，不能阻止重复执行。保留返回的 `operationId`；响应丢失时用 `doris_sql_attempt_get` 按原连接及 `attemptId` 查本人审计证据，有操作编号时还可查看 `doris_operation_get` / `doris_operation_inspect` 和原作业，禁止自动重放。当前状态可能由其他操作者改变，不能单凭现状证明原命令成功；证据不足继续待确认。
+- 返回字段只包括白名单信息；缺失计数、Topic、进度或 `pauseReason` 表示不可用，不转换为 0。`isMultiTable` 为 true / false 时来自 Doris，null 表示不可用；不要根据空表名猜测。暂停原因按已知 Doris 代码归一为 `manual`、`too_many_error_rows`、`create_tasks_failed`、`tasks_aborted`、`internal_error` 或 `cannot_resume`；后三类均不能单凭代码断定具体故障。作业属性、进度是受控子集；不会返回密码、原始错误、错误 URL 或原始 SQL。不要试图通过其他工具绕开敏感信息保护。
+
+Routine Load 的动态多表范围固定在所选内部数据库，但具体表由消息选择，平台不提供目标表级白名单。显式删除语义仍被安全审查拒绝。参考文档解释 Doris 本身的行为，具体参数仍由目标版本判定。
+
+## Stream Load：客户端文件或数据流
+
+1. 先核对主 Doris 的连接 ID、运行代次、主设置修订、数据库与目标表。与用户确认 CSV/JSON 格式、列映射、分隔符、质量阈值和导入影响；不要静默放宽过滤比例。调用 `doris_stream_load_begin`，传固定连接上下文、`database`、`table`、`format`、可选 `options` 和调用方生成并保存的 `idempotencyKey`，确认后传 `confirmed:true`。已知文件大小和 SHA-256 时传 `expectedBytes`、`expectedSha256`。同一用户与幂等键的目标、选项和声明必须一致；响应丢失时先用 `doris_stream_load_get` 按该键查原操作。创建成功只表示预留暂存，不表示 Doris 已导入。
+2. 只读取用户授权的客户端文件或流，不把客户端路径、服务器路径或 URL 当作平台文件来源。顺序读取实际字节，每片最多 **512 KiB 原始字节**，计算该片 SHA-256 小写十六进制，标准 base64 编码后调用 `doris_stream_load_append`，传 `operationId`、起始字节 `offset`、`dataBase64` 和 `sha256`。分片响应丢失时先调用 `doris_stream_load_get` 查看 `confirmedBytes`，再从已确认偏移继续；重复相同偏移、长度和摘要可返回原确认，不同内容或乱序会冲突。不要在聊天、工具结果或日志中展示文件内容、base64 或凭据。数据会经过 MCP 客户端和上下文；大量数据有协议开销。
+   若宿主支持在不向模型暴露 MCP OAuth 令牌的情况下发送客户端原始字节，须在 begin 时先提供完整文件的 `expectedBytes` 和 `expectedSha256`，再使用同一平台的 `PUT /api/mcp/stream-loads/{operationId}/content?offset={confirmedBytes}`：由宿主安全携带同一 MCP resource 的 OAuth Bearer，设置 `X-Connection-ID`、`Content-Type: application/octet-stream` 和准确的 `Content-Length`，单次不超过 128 MiB。平台核对本人、连接和当前确认偏移，仍使用持久分片和审计；封存时复核整个文件的 SHA-256，上传只暂存，不等于导入。断线、并发上传或结果未知时先查原操作的 `confirmedBytes` 再从该处继续。宿主不支持安全复用授权时继续使用 MCP 分片，不要索要、复制或展示令牌，也不要传服务器路径或 URL。
+3. 数据到齐后调用 `doris_stream_load_seal`；平台计算总摘要并核对声明，`size_mismatch` 或 `sha256_mismatch` 表示失败。封存后不能更改数据。向用户再次确认目标和导入影响，调用 `doris_stream_load_commit`（`confirmed:true`）；这是 Doris 写入的发送屏障，不要对不确定结果重新提交或更换 label。
+4. 用 `doris_stream_load_get` 读取原操作。`completed` 表示导入完成；`committed` 只表示已提交、可见性尚待核对；`sending` / `unknown` 必须用 `doris_stream_load_inspect` 按原 label 查询，不能重发。Doris 返回 `UNKNOWN`、记录缺失或不可达时继续待核对；`label_conflict` 不能仅凭同名记录推断内容一致。`failed` 应结合 `failureCode` 与可用的过滤行数说明；计数缺失表示不可用，不填 0。原操作记录和幂等键目前不自动删除；暂存过期后逻辑上不可上传，物理文件由后续新建操作的有界回收清理。
+5. 如需尽早释放暂存，向用户说明影响并确认后调用 `doris_stream_load_cleanup`。它会取消尚未发送的上传或清理已终结操作的暂存，保留原操作与幂等记录；`sending`、`unknown`、`committed` 不能用此工具取消。清理后的未发送操作不能继续上传或提交，若需要导入须明确创建新的操作与幂等键。
+
+默认单文件 128 MiB、全局暂存额度 1 GiB、32 个已预留操作；每个服务实例分别最多 4 个原始上传、4 个分片写入和 2 个提交，过期时间 24 小时。部署可以调整，实际以服务器配置与错误为准。平台当前仅接受 ASCII 标识符及受控参数；网络需显式允许 Doris SQL 与发现的 FE/BE HTTP 节点。单节点 4.0.8-rc02、PLAINTEXT 的测试结果不代表 4.1、多节点或 TLS 已验收。
+
+理解参数、时序和版本限制时读取 [Doris 导入参数与官方来源](references/import-parameters.md)。实际部署版本和官方当前 4.x 文档可能不同；当前共享测试为 4.0.8-rc02，不代表 4.1 已验证。
+
+涉及 Routine Load 的选型、复杂配置或问题排查时，必须读取 [Routine Load 能力、完整参数和边界](references/routine-load-reference.md)，包括单流多表、映射转换、Kafka 属性、质量阈值、生命周期、官方文档分歧及当前平台支持矩阵。参考中的 Doris 原生能力不自动成为本平台 MCP 能力。
+
+处理停止后重建、Kafka 保留过期、数据质量和目标表故障时，还须读取 [Routine Load 恢复与故障演练](references/routine-load-recovery.md)；不要仅凭 offset 或停止状态推断已成功入库，也不要自动跳过、重放或补发业务数据。

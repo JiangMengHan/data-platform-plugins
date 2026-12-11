@@ -1,0 +1,7 @@
+{
+  "mcpServers": {
+    "prod-data-platform": {
+      "url": "https://d5j5mt3a8work.iccgame.com/api/mcp"
+    }
+  }
+}

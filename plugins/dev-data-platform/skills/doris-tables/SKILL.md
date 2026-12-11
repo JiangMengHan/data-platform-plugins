@@ -1,0 +1,46 @@
+---
+name: dev-data-platform-doris-tables
+description: 测试服：通过数据开发平台设计、创建和修改 Apache Doris 库表，管理 JDBC Catalog，查询表结构、DDL、数据模型、分区、分桶和常用属性。
+---
+
+**当前环境：测试服。** 只使用 `dev-data-platform` 对应的 MCP 工具；不要混用线上插件。用户未指定环境时默认测试服。
+
+# Doris 库表与 JDBC Catalog
+
+需要多项关联业务操作共同完成当前任务时，先遵循[多操作任务的方案与确认](../task-planning/SKILL.md)，澄清需求、统一展示详细方案并取得用户明确认可后再执行；制定方案所需的只读核对按该技能处理。
+
+规划或新建 Doris 数据库、表或新增业务数据逻辑时，先读取[多项目数据开发规范](../development-standards/SKILL.md)；已有库表不因规范不符而改名或迁移。
+
+涉及数据库、表或字段的业务含义时，按[业务知识工作流](../knowledge/SKILL.md)优先检索，并主动记录用户披露的长期项目和平台事实。
+
+使用完整 Doris SQL。先确定实际连接、数据库、现有结构和业务需求，再设计 SQL、向用户展示完整文本并取得确认，调用 `doris_sql_execute`；查询用 `doris_sql_query`。没有按字段建表的参数接口，也没有 SQL 生成接口。管理员权限和数据库权限分别生效；禁止自行切换身份绕过 403。
+
+## 分区与分桶选择
+
+先结合查询条件、数据量与增长、保留和回填需求、BE/磁盘及副本资源，说明下列选择及依据；不要机械套用固定日分区或桶数。
+
+- **分区**：小表或无需按范围管理的数据可不显式分区；否则按常用查询和生命周期选择日期或业务枚举及合适粒度。自动分区按写入数据创建，动态分区按时间维护且可能清理历史数据。Unique Key 的分区列须属于唯一键，不能为分区方便擅自改变去重语义。
+- **分桶方式**：HASH 选择分布均匀、常用于等值筛选的列；Unique/Aggregate 的桶列须属于 Key。RANDOM 无桶键裁剪，仅适用于 Duplicate Key，可用于缺少合适 HASH 列或数据倾斜的场景。
+- **桶数**：以单分区、单副本的压缩数据量（不含索引）除以目标 Tablet 大小向上取整，再结合 BE/磁盘、并发及增长调整；冲突时优先考虑 Tablet 大小。官方经验值为每 Tablet 约 1–20 GB，Unique Key 不超过 10 GB；小表无需机械凑数。基础 Tablet 数为各分区桶数之和，副本另计。
+- **自动分桶**：`BUCKETS AUTO` 的结果受版本和 FE 配置影响，不能假定固定桶数；官方 4.0.8 / 4.1.4 起默认最小桶数由 1 调为 3，测试环境 4.0.8-rc02 不等同正式版。已有分区不会因此自动重分桶；适用条件和估算示例见[分区与分桶参考](references/partition-and-buckets.md)。
+
+## 工作顺序
+
+1. 查询 `connection_primary_doris_get` 获取主连接的 `connection.id`、`connection.runtimeGeneration` 和主设置 `revision`；用户明确指定其他 Doris 时，使用 `connection_get({"id":"..."})` 核对类型、启用及可用状态。页面使用主连接；工具也能使用已授权的其他 Doris。不要通过名称猜测连接或重新定向旧操作。
+2. 调用 `doris_sql_query`，带 `connectionId`、`expectedRuntimeGeneration`、`namespace` 和完整 `sql`；绑定主 Doris 时加 `primaryRevision`。先用 `SHOW CATALOGS`、`SHOW DATABASES FROM \`internal\``、`SHOW FULL TABLES FROM \`库\``、`DESCRIBE \`库\`.\`表\``、`SHOW PARTITIONS FROM \`库\`.\`表\``、`SHOW CREATE TABLE \`库\`.\`表\`` 了解现状。结果是有界完整结果，超限或失败不等于空。DDL 为保护敏感信息仅返回能证明安全的内部表或视图；不能读取时报告限制，不绕行读取 Catalog 密码。
+3. 确认数据含义、字段、业务主键与更新顺序、数据量和查询、时间字段/时区、保留期、分区和分桶预期、写入方式及可用副本资源。信息不足时明确询问，不凭字段名臆造口径。选择字段、模型、分区、分桶和属性时分别读下列参考：
+   - [字段类型、模型和聚合](references/models-and-types.md)
+   - [分区、生命周期和分桶](references/partition-and-buckets.md)：先比较手工、自动和动态分区；明确历史回填、清理风险、分桶与版本/平台边界。
+   - [JDBC Catalog 和受保护密码](references/jdbc-catalog.md)
+   - [完整 SQL 示例与版本差异](references/examples-and-versions.md)
+   - [工具、确认与结果恢复](references/sql-workflow.md)
+4. 向用户展示**完整、未经截断的 SQL**、连接及 Catalog/库、关键业务假设和影响；用户确认最终版本后生成并保存新的 32 位小写十六进制 `attemptId`，用 `doris_sql_execute` 提交完全相同的文本、该编号和 `confirmed:true`。有密码时只展示受保护的占位文本并按 JDBC 参考申请单次 `inputRef`；不要让用户在聊天提供密码。变更 SQL、目标、主设置、连接代次或上下文须重新确认并重新申请敏感输入。
+5. 结果为 `succeeded` 表示该同步命令获确认；历史记录中的 `accepted` 仅表示提交已受理。保留 `operationId`，用 `doris_operation_get` 核对原操作；丢失响应时用 `doris_sql_attempt_get` 传原连接和 `attemptId` 获取本人审计证据。无记录或证据不明确仍为未知。编号不是幂等键，不要自动重发，也不能仅凭目标对象存在推断本次操作成功。
+
+## 能力边界
+
+新 Doris SQL 工具拒绝 `DROP`、`DELETE`、`TRUNCATE`，包括 `ALTER ... DROP` 和可识别的嵌套删除；删除库、表、Catalog、分区和清空表由用户在管理页面自行确认。**不要尝试通过 CALL、外部 JDBC 透传、改写语句或其他工具绕过。** 现有数据接口的合法 DELETE 是另一项既有能力，不代表本工具开放删除。
+
+用户已允许在需求明确时配置动态分区和生命周期，也允许 `INSERT OVERWRITE` 或表替换。它们可能清理历史数据或覆盖原数据；解释影响并按需求操作，不把“过滤直接删除”描述为无数据丢失风险。
+
+当前实现只开放能可靠识别目标和连接范围的库创建/修改、表及视图创建、已识别为同步的表修改、Catalog/库/表刷新及部分 INSERT/UPDATE/MERGE；无法可靠确认的异步表修改、索引创建/构建在发送前拒绝。未识别语法、JDBC 透传和不确定 SQL 模式也会拒绝，不能据此认定其他 Doris 语法均不可用。外部 Catalog 类型除 JDBC 外没有专项适配承诺。数据库权限、连接范围和 Doris 自身能力仍决定最终结果。目标基线为 Doris 4.1；共享测试为 4.0.8-rc02，不能把后者通过等同于全部 4.1 功能验证。

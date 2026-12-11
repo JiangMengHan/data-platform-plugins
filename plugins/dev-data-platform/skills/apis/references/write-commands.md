@@ -1,0 +1,27 @@
+# SQL 直接写入
+
+只在用户明确要求写入时读取本页。SQL_EXECUTE仅允许已配置的INSERT/UPDATE/DELETE；不能使用它建表、建库或执行任意HTTP动作。数据库夹具缺失时明确说明，不修改现有业务表来迁就测试。
+
+编写或审查SQL_EXECUTE模板前先读[动态SQL完整指南](dynamic-sql.md)。尤其注意：写入时未填写且无有效默认值的参数可能不存在，不能直接用`参数 != null`检测缺失；查询模板的空值规则不能直接套用。已保存版本SQL调试不支持SQL_EXECUTE。
+
+最小写定义包含connectionId、semanticRevision、namespace:{database:实际库名}、sql(XML模板)、statementKind及parameters。例如：
+
+```json
+{
+  "connectionId":"<连接ID>",
+  "semanticRevision":1,
+  "namespace":{"database":"<实际数据库>"},
+  "sql":"<update>UPDATE items SET note=#{note} WHERE id=#{id}</update>",
+  "statementKind":"UPDATE",
+  "parameters":[
+    {"property":"id","fieldType":"NUMBER","required":true},
+    {"property":"note","fieldType":"STRING","required":true}
+  ]
+}
+```
+
+先核对用户授权的表、WHERE条件和影响范围，替换真实连接修订；此例不代表任何已有items表可写。定义按精确JSON文本保存、发布、启用，执行前固定当前发布版本。
+
+调用前生成并保存新的 32 位小写十六进制 `attemptId`，然后使用 `data_api_sql_execute`，提供该编号、接口 `id`、`expectedVersionId`、`confirmed:true` 和单项 `paramsJSON`，或用 `batchItemsJSON` 提交参数对象数组；单项和批量互斥。每次调用都会执行一次，`attemptId` 仅用于查证，不是幂等键。成功时返回执行结果、影响行数（可能为空）、耗时和操作编号。大整数与小数保持精确 JSON 文本。
+
+超时、断连或 `effect=unknown` 表示无法确认数据库效果，不能自动重试；用 `data_api_sql_attempt_get` 传原接口 `id` 和 `attemptId` 查询本人审计证据，再结合目标数据核对。记录缺失或存在多条匹配均保持未知，不代表未执行。取消等待不撤回已发送的 SQL。MySQL、MariaDB、SQL Server 和 Doris 批次使用数据库事务；MariaDB 的回滚能力取决于目标表存储引擎，ClickHouse 批次逐项执行，不能假设整批原子。

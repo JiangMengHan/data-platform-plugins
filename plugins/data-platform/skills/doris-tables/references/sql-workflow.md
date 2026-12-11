@@ -1,0 +1,35 @@
+# 完整 SQL 的查询、确认和恢复
+
+先用 `connection_primary_doris_get({})` 获取 `connection.id`、`connection.runtimeGeneration` 和 `revision`，或使用 `connection_get({"id":"..."})` 核对用户指定的非主 Doris。连接必须是启用、可用的 Doris；绑定主设置时每次提供当次观察到的 `primaryRevision`。
+
+查询示例：
+
+```json
+{"connectionId":"<connectionId>","expectedRuntimeGeneration":2,"primaryRevision":3,"namespace":{"catalog":"internal","database":"analytics"},"sql":"SHOW FULL TABLES FROM `analytics`"}
+```
+
+将对象浏览、`DESCRIBE`、`SHOW PARTITIONS`、受保护的 `SHOW CREATE TABLE` 和经审查的 SELECT 交给 `doris_sql_query`。Query 不产生平台操作审计；结果有行数、字节和类型上限，超过则明确失败。外部对象 DDL 或不能证明不含秘密的属性可能无法查看；视图、函数、复杂 SELECT 的可用范围以服务端审查为准，不能绕过限制。精确整数和小数返回文本，不能转成 JavaScript Number 再输出。
+
+支持的管理元数据还包括：`SHOW DYNAMIC PARTITION TABLES [FROM db]`、`SHOW DATA [FROM db.table]`、`SHOW TABLETS FROM db.table`、`SHOW INDEX FROM db.table`、`SHOW TABLE STATS db.table`、`SHOW COLUMN STATS db.table`、`SHOW CREATE VIEW db.view`、`SHOW LOAD FROM db`、`SHOW [ALL] ROUTINE LOAD`、`SHOW ROUTINE LOAD TASK`、`SHOW [FULL] PROCESSLIST`、`SHOW DATA TYPES`、`SHOW CHARSET`、`SHOW COLLATION` 和 `SHOW ENGINES`。具体 SQL 与结果字段以目标 Doris 版本为准，表级语句应提供准确库表；未显式给出数据库的 `SHOW DATA` 等库级语句须在 `namespace.database` 选择库。数据量、动态分区、Tablet、统计和导入作业查询目前限内部 Catalog；表/列统计包含数据分布，只允许经核验的基础表，不能借视图隐藏跨库来源。
+
+结果会移除未经审查的列：如 Tablet 的本机路径/诊断 URL、动态分区调度错误、LOAD 的错误/详情/URL、Routine Load 的连接属性、进度 JSON 及原始错误、PROCESSLIST 的 SQL 原文。PROCESSLIST 还会排除没有可判定数据库、受保护数据库及连接限定范围之外的行，仅代表当前 FE 的受控结果。需要经过结构化过滤的 Routine Load 进度、计数或暂停原因时使用 `doris_routine_load_list` / `doris_routine_load_tasks`；未返回字段是不可用，不当作零。参考 Doris 官方 [动态分区](https://doris.apache.org/docs/4.x/sql-manual/sql-statements/table-and-view/table/SHOW-DYNAMIC-PARTITION-TABLES/)、[SHOW DATA](https://doris.apache.org/docs/4.x/sql-manual/sql-statements/table-and-view/data-and-status-management/SHOW-DATA/)、[SHOW TABLET](https://doris.apache.org/docs/4.x/sql-manual/sql-statements/table-and-view/data-and-status-management/SHOW-TABLET/) 和 [SHOW INDEX](https://doris.apache.org/docs/4.x/sql-manual/sql-statements/table-and-view/index/SHOW-INDEX/)。
+
+`SHOW VARIABLES LIKE 'version_comment'` 和 `time_zone`、`system_time_zone`、`sql_mode`、字符集/排序规则及 `query_timeout` 等已审查的固定变量名可查询；通配符、未审查变量和不带限定的全量变量仍不开放。SQL LIKE 中 `_` 本身是通配符：平台会核对每个返回变量名，若出现其他匹配项则整个查询失败，不能将失败当作空值。`DATE_TRUNC`、常用 JSON 提取、`ARRAY_CONTAINS`、`ARRAY_SIZE` / `SIZE` / `CARDINALITY`、`APPROX_COUNT_DISTINCT` 及部分 Bitmap/HLL 内置函数已接入 Doris 管理 SELECT；它们并未改变数据接口或通用工作台的 SQL 契约，函数类型/版本以 Doris 实际支持为准。共享 4.0.8-rc02 验证数组大小时 `ARRAY_LENGTH` 未得到成功结果，可按目标版本使用[官方 ARRAY_SIZE](https://doris.apache.org/docs/4.x/sql-manual/sql-functions/scalar-functions/array-functions/array-size/) 及其支持的别名。CTE 的实际来源按物理表检查，视图展开或外部表函数仍不能未经验证地绕过连接范围。
+
+升级到支持此能力的服务端后，管理员可用 `SHOW FRONTENDS` 和 `SHOW BACKENDS` 查看节点的安全字段；返回列使用平台节点概览的白名单，错误文本、状态详情及未审查的新列不返回，缺少必需的节点标识列时明确失败。具体权限和字段由 Doris 版本决定，参见 Doris 官方 [SHOW FRONTENDS](https://doris.apache.org/docs/4.x/sql-manual/sql-statements/cluster-management/instance-management/SHOW-FRONTENDS/) 和 [SHOW BACKENDS](https://doris.apache.org/docs/4.x/sql-manual/sql-statements/cluster-management/instance-management/SHOW-BACKENDS/)。
+
+该管理查询还支持 `VERSION()`、`DATABASE()` / `SCHEMA()`、`CURRENT_CATALOG()`、`CURRENT_USER()`、`USER()`、`SESSION_USER()` 和 `CONNECTION_ID()` 等无参会话函数；查询仍须通过语法、来源、权限和预算审查。注意 Doris 的 [VERSION() 官方说明](https://doris.apache.org/docs/4.x/sql-manual/sql-functions/scalar-functions/system-functions/version-function/)将该值定义为 MySQL 协议兼容版本，**不能据此判断实际 Doris 版本**；要确认节点实际版本，应查看 `SHOW FRONTENDS` 返回的 `Version` 字段。选定库和 Catalog 可分别通过 [DATABASE()](https://doris.apache.org/docs/4.x/sql-manual/sql-functions/scalar-functions/system-functions/database/) 和 [CURRENT_CATALOG()](https://doris.apache.org/docs/4.x/sql-manual/sql-functions/scalar-functions/system-functions/current-catalog/) 核对。
+
+内部 Catalog 可通过 `SHOW TABLE STATUS FROM \`库\`` 查询表备注、创建时间及行数、大小统计；需要 Doris 相应权限，行数和大小为估算或统计值。返回字段经筛选，支持 `LIKE`，暂不支持 `WHERE`；外部 Catalog 暂不开放此语句。安全返回的内部 OLAP 建表 DDL 结果可附带 `tableModel`，其值为 `UNIQUE`、`DUPLICATE` 或 `AGGREGATE`；未提供时表示无法识别，不应推测。
+
+建库、建表和非删除修改等先展示完整 SQL 和影响，得到用户对该最终文本及目标的确认，再执行：
+
+```json
+{"connectionId":"<connectionId>","attemptId":"<新生成并保存的32位小写十六进制编号>","expectedRuntimeGeneration":2,"primaryRevision":3,"namespace":{"catalog":"internal","database":"analytics"},"sql":"CREATE TABLE `analytics`.`events` (`id` BIGINT NOT NULL) DUPLICATE KEY (`id`) DISTRIBUTED BY HASH (`id`) BUCKETS AUTO","confirmed":true}
+```
+
+SQL 每次一条；不能只凭首词判断安全。服务端审查实际执行文本及目标并核对授权；多语句、无法识别的目标、变动的 SQL 模式、`DROP`/`DELETE`/`TRUNCATE`、含删除子句和未能审查的 JDBC 透传会被拒绝。写入时引用的来源目前需要能核验为连接范围内的基础表，外部表函数及无法验证的视图来源会被拒绝。完整 SQL 入口按已验证语法开放，遇拒绝时报告服务限制；不要伪装删除或改用其他路径。
+
+只读不等于结果一定安全：原始 `SHOW CREATE CATALOG`、`SHOW CREATE ROUTINE LOAD`、任意 `SHOW PROC`、`SHOW LOAD WARNINGS ON URL`、未知变量和未知自定义函数仍不可通过该入口直接读取。部分合法但尚未完成对象范围、结果敏感性或异步状态核验的语法也可能拒绝；说明具体限制，不将其全部归因于 Doris 不支持。查询正在运行的 Doris 查询或历史审计使用相应诊断工具，Routine Load 结构化信息使用导入工具。
+
+`succeeded` 是同步命令的确认；无法可靠确认的异步表修改与索引创建/构建不再接收。历史记录中的 `accepted` 仅证明 Doris 受理。使用 `doris_operation_get({"operationId":"..."})` 读取原操作记录；`doris_operation_inspect` 可凭已有持久回执修复待确认审计，绝不重发 SQL。响应丢失时用 `doris_sql_attempt_get` 按原连接和 `attemptId` 查询本人审计；记录缺失或匹配不唯一保持未知，编号不是幂等键。可通过 `doris_sql_query` 查询 `SHOW ALTER TABLE COLUMN FROM \`库\``、`SHOW ALTER TABLE ROLLUP FROM \`库\`` 或 `SHOW BUILD INDEX FROM \`库\`` 观察同库作业，但不能把最新作业、表已存在或定义相同推断为这次操作的最终证据。无论超时、断连、客户端退出或服务重启，禁止自动重发未知命令。涉及的同一对象可能保持防重，等待可核对的证据。用户若需要删除或清空，应由本人在管理页面核对目标后操作。

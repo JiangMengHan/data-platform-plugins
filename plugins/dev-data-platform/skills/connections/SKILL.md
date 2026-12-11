@@ -1,0 +1,31 @@
+---
+name: dev-data-platform-connections
+description: 测试服：在数据开发平台发现、测试或维护数据库连接，浏览库表、字段和样本，或按用户授权通过 SQL 工作台执行数据库语句时使用。
+---
+
+**当前环境：测试服。** 只使用 `dev-data-platform` 对应的 MCP 工具；不要混用线上插件。用户未指定环境时默认测试服。
+
+# 连接发现与维护
+
+需要多项关联业务操作共同完成当前任务时，先遵循[多操作任务的方案与确认](../task-planning/SKILL.md)，澄清需求、统一展示详细方案并取得用户明确认可后再执行；制定方案所需的只读核对按该技能处理。
+
+规划或新建数据连接时，先读取[多项目数据开发规范](../development-standards/SKILL.md)；已有连接不因规范不符而改名或重复创建。
+
+涉及连接、数据库、表的业务含义或数据开发时，先按[业务知识工作流](../knowledge/SKILL.md)检索相关项目和平台事实；用户在交流中说明资源与项目、业务的对应关系时主动记录，未说明时不为完善知识而追问。
+
+发现库表或配置连接时，按需读取类型和连接列表，再按稳定 ID 操作。排查已保存连接时通常从 `connection_list` 开始，无须先调用 `connection_types`。连接工具根级参数叫 `id`；工作台和接口定义里的同一连接标识叫 `connectionId`。按当前工具 schema 填写，不按工具名字猜字段。连接的 `identifier` 是创建后固定的易读标识，工作空间使用它自动注入连接变量；它与操作资源的 `id` 不同。
+
+- 浏览数据库、表、字段、DDL和样本时，按需阅读 [发现参数与顺序](references/discovery.md)。
+- 查看 `connection_get` 的连接池运行指标时，阅读[指标范围及口径](references/discovery.md)。
+- 需要执行受限只读查询或在独立会话中执行用户授权的数据库命令时，阅读 [SQL 工作台](references/sql-console.md)。
+- 创建/修改/启停/主连接/凭据维护时，按需阅读 [连接变更](references/maintenance.md)。
+- 连接分组是可选的组织方式，可通过 `connection_group_list` 查看，按需创建、修改和删除空分组；分组不改变连接授权或数据库访问。
+- SSH 跳板机通过 `ssh_bastion_list` / `ssh_bastion_get` 管理；连接选择跳板机后，数据库 IP、域名和回环地址均从跳板机的网络环境解析和访问。Doris 暂不支持 SSH。详见 [连接变更](references/maintenance.md)。
+
+排查数据库连接时，先用 `connection_list({"page":1,"pageSize":20})` 找到真实连接，从 `items[].id` 取得 ID，再用 `connection_get({"id":"<连接ID>"})` 核对类型、地址、端口和状态。`enabled` 是启用配置，`available` 是平台侧凭据等是否可用，均不是数据库实时健康；`lastTest` 是历史观测，应同时看 `testedAt` 和 `testedRuntimeGeneration` 与当前 `runtimeGeneration`，旧记录不能证明当前可达。
+
+在任务允许记录测试观测时，`connection_test({"id":"<连接ID>"})` 从平台使用已保存凭据做一次连接测试，需要管理员权限；它会记录凭据使用安全事件，并可能更新该连接的最近测试观测，但不修改连接配置或启用状态。严格要求不产生持久记录时不要调用；仅报告现有观测及其时间。测试成功只说明该次从平台的连接测试成功，失败也不单独证明数据库宕机。结合服务器服务、进程与日志时，转到 `dev-data-platform-hosts` 技能，并先确认连接与服务器是同一目标。
+
+连接测试不作为启用、设主或发布的前置授权。修改前读取当前 revision；主 Doris 不改变已有固定绑定。
+
+秘密通过受保护网页和单次inputRef提交；credentialAction=keep不申请密码引用。不要将密码放入配置JSON、聊天或日志。

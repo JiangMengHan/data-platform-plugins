@@ -1,0 +1,115 @@
+#!/usr/bin/env python3
+"""Synchronize the independently distributed environment plugins."""
+from __future__ import annotations
+
+import argparse
+import copy
+import json
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+SOURCE = ROOT / "plugins/data-platform"
+ENVIRONMENTS = {
+    "dev-data-platform": ("测试服", "http://192.168.105.56/api/mcp"),
+    "prod-data-platform": ("线上", "https://d5j5mt3a8work.iccgame.com/api/mcp"),
+}
+MARKER = "GENERATED.md"
+
+
+def generated_files(name: str) -> dict[str, bytes]:
+    label, url = ENVIRONMENTS[name]
+    base = json.loads((SOURCE / ".codex-plugin/plugin.json").read_text())
+    manifest = copy.deepcopy(base)
+    manifest["name"] = name
+    manifest["description"] = f"{label}专用插件。" + base["description"]
+    manifest["interface"]["displayName"] = f"数据开发平台（{label}）"
+    manifest["interface"]["shortDescription"] = f"{label}：数据开发平台"
+    manifest["interface"]["composerIcon"] = "./assets/icon.png"
+    manifest["interface"]["logo"] = "./assets/icon.png"
+    manifest["interface"]["brandColor"] = "#087F72" if name.startswith("dev-") else "#1119B8"
+    server = {"mcpServers": {name: {"url": url}}}
+    output = {
+        ".codex-plugin/plugin.json": (json.dumps(manifest, ensure_ascii=False, indent=2) + "\n").encode(),
+        ".mcp.json": (json.dumps(server, ensure_ascii=False, indent=2) + "\n").encode(),
+        "assets/icon.png": (SOURCE / "assets" / ("dev-icon.png" if name.startswith("dev-") else "prod-icon.png")).read_bytes(),
+        MARKER: "由 scripts/sync-data-platform-plugins.py 从 plugins/data-platform 生成；修改共享技能后重新生成，不单独修改此目录。\n".encode(),
+    }
+    skills = SOURCE / "skills"
+    paths = sorted(p for p in skills.rglob("*") if p.is_file())
+    names = []
+    for path in paths:
+        if path.name == "SKILL.md":
+            match = re.search(r"^name:\s*(data-platform-[a-z0-9-]+)\s*$", path.read_text(), re.MULTILINE)
+            if not match:
+                raise ValueError(f"invalid shared skill name: {path}")
+            names.append(match.group(1))
+    if len(names) != len(set(names)):
+        raise ValueError("duplicate shared skill names")
+    name_map = {item: name.replace("-data-platform", "") + "-" + item for item in names}
+    pattern = re.compile(r"(?<![a-zA-Z0-9_-])(" + "|".join(map(re.escape, sorted(names, key=len, reverse=True))) + r")(?![a-zA-Z0-9_-])")
+    for path in paths:
+        relative = path.relative_to(skills).as_posix()
+        text = path.read_text()
+        text = pattern.sub(lambda m: name_map[m.group(1)], text)
+        text = text.replace("mcp__data_platform", "mcp__" + name.replace("-", "_"))
+        if relative == "connect/SKILL.md":
+            text = text.replace("连接data-platform", "连接" + name)
+            text = text.replace("codex mcp login浏览器授权", "codex mcp login " + name + " 浏览器授权")
+        if relative == "connect/references/troubleshooting.md" and name.startswith("prod-"):
+            text = text.replace("http://192.168.105.56/api/mcp", url).replace("开发服务器", "线上服务器")
+        if path.name == "SKILL.md":
+            text = re.sub(r"^description:\s*", "description: " + label + "：", text, count=1, flags=re.MULTILINE)
+            first, separator, rest = text.partition("\n---\n")
+            if not separator:
+                raise ValueError(f"invalid skill frontmatter: {path}")
+            if name.startswith("dev-"):
+                banner = "**当前环境：测试服。** 只使用 `dev-data-platform` 对应的 MCP 工具；不要混用线上插件。用户未指定环境时默认测试服。"
+            else:
+                banner = "**当前环境：线上。** 只有用户对当前任务明确要求连接线上时才使用 `prod-data-platform` 对应的 MCP 工具；不混用测试服，未明确时先询问。"
+            text = first + separator + "\n" + banner + "\n\n" + rest.lstrip("\n")
+        output["skills/" + relative] = text.encode()
+    return output
+
+
+def synchronize(name: str, expected: dict[str, bytes], check: bool) -> bool:
+    target = ROOT / "plugins" / name
+    if target.is_symlink() or target.exists() and not (target / MARKER).is_file():
+        raise ValueError(f"refusing to overwrite an unmanaged plugin: {name}")
+    existing = {p.relative_to(target).as_posix() for p in target.rglob("*") if p.is_file()} if target.exists() else set()
+    unexpected = sorted(existing - set(expected))
+    if unexpected:
+        raise ValueError(f"unexpected files in generated plugin {name}: {', '.join(unexpected)}")
+    changed = []
+    for relative, content in expected.items():
+        dest = target / relative
+        if any(parent.is_symlink() for parent in (dest, *dest.parents) if parent != ROOT.parent):
+            raise ValueError(f"symlinks are not supported: {dest}")
+        if not dest.is_file() or dest.read_bytes() != content:
+            changed.append(relative)
+            if not check:
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                dest.write_bytes(content)
+    if check and changed:
+        print(f"{name} is out of date: {', '.join(changed)}", file=sys.stderr)
+        return False
+    print(f"{name}: {'verified' if check else 'generated'} ({len(expected)} files)")
+    return True
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--check", action="store_true", help="verify generated environment plugins without writing")
+    args = parser.parse_args()
+    packages = {name: generated_files(name) for name in ENVIRONMENTS}
+    results = [synchronize(name, files, args.check) for name, files in packages.items()]
+    return 0 if all(results) else 1
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except (OSError, ValueError) as exc:
+        print(f"plugin synchronization failed: {exc}", file=sys.stderr)
+        raise SystemExit(1)
