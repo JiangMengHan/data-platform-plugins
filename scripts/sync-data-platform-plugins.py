@@ -24,10 +24,12 @@ def hook_config(name: str) -> bytes:
     if not isinstance(commands, list) or not commands or any(not isinstance(item, str) or not re.fullmatch(r"[a-z0-9_]+", item) for item in commands) or commands != sorted(set(commands)):
         raise ValueError("invalid or unsorted knowledge hook command list")
     config = json.loads((hooks_dir / "hooks.json").read_text())
-    groups = config.get("hooks", {}).get("PostToolUse", [])
-    if len(groups) != 1:
-        raise ValueError("expected one knowledge PostToolUse hook group")
-    groups[0]["matcher"] = "^mcp__" + name.replace("-", "_") + "__(?:" + "|".join(commands) + ")$"
+    matcher = "^mcp__" + name.replace("-", "_") + "__(?:" + "|".join(commands) + ")$"
+    for event in ("PreToolUse", "PostToolUse"):
+        groups = config.get("hooks", {}).get(event, [])
+        if len(groups) != 1:
+            raise ValueError(f"expected one knowledge {event} hook group")
+        groups[0]["matcher"] = matcher
     return (json.dumps(config, ensure_ascii=False, indent=2) + "\n").encode()
 
 

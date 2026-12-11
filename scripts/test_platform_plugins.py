@@ -147,9 +147,9 @@ class KnowledgeReviewHookTest(unittest.TestCase):
         return json.loads(result.stdout)
 
     @staticmethod
-    def event(plugin, tool, *, session="session-a", turn="turn-a"):
+    def event(plugin, tool, *, session="session-a", turn="turn-a", kind="PostToolUse"):
         return {
-            "hook_event_name": "PostToolUse", "session_id": session, "turn_id": turn,
+            "hook_event_name": kind, "session_id": session, "turn_id": turn,
             "tool_name": "mcp__" + plugin.replace("-", "_") + "__" + tool,
             "tool_input": {"private": "SECRET_NOT_FOR_STORAGE"},
             "tool_response": {"result": "PRIVATE_RESULT_NOT_FOR_STORAGE"},
@@ -164,15 +164,16 @@ class KnowledgeReviewHookTest(unittest.TestCase):
             root = sync.ROOT / "plugins" / plugin
             commands = json.loads((root / "hooks/command-tools.json").read_text())
             config = json.loads((root / "hooks/hooks.json").read_text())
-            matcher = config["hooks"]["PostToolUse"][0]["matcher"]
             prefix = "mcp__" + plugin.replace("-", "_") + "__"
-            for command in commands:
-                self.assertRegex(prefix + command, matcher)
-            for query in ("identity_me", "knowledge_search", "connection_tables", "sql_console_query_start", "data_api_query_checked", "workspace_runs", "unknown_future_tool"):
-                self.assertIsNone(re.match(matcher, prefix + query), (plugin, query))
-            other = "prod-data-platform" if plugin.startswith("dev-") else "dev-data-platform"
-            self.assertIsNone(re.match(matcher, "mcp__" + other.replace("-", "_") + "__data_api_create"))
-            self.assertRegex(prefix + "sql_console_execute", matcher)
+            for event in ("PreToolUse", "PostToolUse"):
+                matcher = config["hooks"][event][0]["matcher"]
+                for command in commands:
+                    self.assertRegex(prefix + command, matcher)
+                for query in ("identity_me", "knowledge_search", "connection_tables", "sql_console_query_start", "data_api_query_checked", "workspace_runs", "unknown_future_tool"):
+                    self.assertIsNone(re.match(matcher, prefix + query), (plugin, event, query))
+                other = "prod-data-platform" if plugin.startswith("dev-") else "dev-data-platform"
+                self.assertIsNone(re.match(matcher, "mcp__" + other.replace("-", "_") + "__data_api_create"))
+                self.assertRegex(prefix + "sql_console_execute", matcher)
 
     def test_query_and_unknown_tools_do_not_schedule_a_review(self):
         plugin = "dev-data-platform"
@@ -183,6 +184,7 @@ class KnowledgeReviewHookTest(unittest.TestCase):
 
     def test_command_reviews_once_per_turn_without_storing_payload(self):
         plugin = "dev-data-platform"
+        self.assertEqual(self.invoke(plugin, self.event(plugin, "data_api_create", kind="PreToolUse")), {})
         self.assertEqual(self.invoke(plugin, self.event(plugin, "data_api_create")), {})
         self.assertEqual(self.invoke(plugin, self.event(plugin, "data_api_publish")), {})
         state = self.data / "knowledge-review"
@@ -202,6 +204,15 @@ class KnowledgeReviewHookTest(unittest.TestCase):
         self.assertEqual(len(list(state.glob("*.pending"))), 0)
         self.assertEqual(self.invoke(plugin, self.event(plugin, "data_api_create", turn="turn-b")), {})
         self.assertEqual(self.invoke(plugin, self.stop(turn="turn-b"))["decision"], "block")
+
+    def test_failed_command_is_reviewed_without_a_post_tool_event(self):
+        plugin = "dev-data-platform"
+        self.assertEqual(self.invoke(plugin, self.event(plugin, "data_api_create", kind="PreToolUse")), {})
+        result = self.invoke(plugin, self.stop())
+        self.assertEqual(result.get("decision"), "block")
+        self.assertEqual(self.invoke(plugin, self.stop(active=True)), {})
+        self.assertEqual(self.invoke(plugin, self.event(plugin, "connection_list", turn="query-turn", kind="PreToolUse")), {})
+        self.assertEqual(self.invoke(plugin, self.stop(turn="query-turn")), {})
 
     def test_other_hook_continuation_does_not_skip_first_review(self):
         plugin = "dev-data-platform"

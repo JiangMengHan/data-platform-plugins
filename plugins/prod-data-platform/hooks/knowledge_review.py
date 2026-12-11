@@ -56,7 +56,7 @@ def create_marker(path: Path) -> bool:
     return True
 
 
-def handle_post(event: dict, name: str) -> dict:
+def handle_tool_use(event: dict, name: str) -> dict:
     tool = event.get("tool_name")
     prefix = "mcp__" + name.replace("-", "_") + "__"
     if not isinstance(tool, str) or not tool.startswith(prefix):
@@ -85,7 +85,7 @@ def handle_stop(event: dict, name: str) -> dict:
         return {}
     pending.unlink(missing_ok=True)
     reason = (
-        f"本轮使用过 {name} 的非查询工具。结束前请按 {name}-business-knowledge 技能检查本轮用户"
+        f"本轮使用过或尝试调用过 {name} 的非查询工具。结束前请按 {name}-business-knowledge 技能检查本轮用户"
         "是否明确提供了值得长期复用的业务逻辑；优先关注指标口径、业务条件、计算规则及例外。"
         "简单资源信息、可直接查询或简单推导的事实、一次性参数、秘密和原始数据不自动入库。"
         "有符合条件的信息才按该技能查重并维护；没有则直接完成原答复。"
@@ -102,8 +102,8 @@ def main() -> None:
             raise ValueError("invalid event")
         name = package_name()
         kind = event.get("hook_event_name")
-        if kind == "PostToolUse":
-            result = handle_post(event, name)
+        if kind in ("PreToolUse", "PostToolUse"):
+            result = handle_tool_use(event, name)
         elif kind == "Stop":
             result = handle_stop(event, name)
         else:
