@@ -11,7 +11,7 @@ description: 线上：通过数据开发平台查看 Kafka 集群、创建和浏
 
 规划或新建 Topic 时，先读取[多项目数据开发规范](../development-standards/SKILL.md)；已有 Topic 沿用实际名称和配置，不因规范不符而调整。
 
-涉及数据或 Topic 的业务含义时，按[业务知识工作流](../knowledge/SKILL.md)优先检索，并主动记录用户披露的长期项目和平台事实。
+涉及数据或 Topic 的业务含义时，按[业务知识工作流](../knowledge/SKILL.md)优先检索，并按该技能主动记录符合条件的长期业务逻辑。
 
 使用平台部署配置的单个内部 Kafka 集群；无需在工具中填写 Kafka 地址、用户名或密码。先调用 `kafka_cluster_get` 或 `kafka_cluster_test`；`configured=false` 表示尚未配置，连接失败不是空集群。所有能力沿用当前平台管理员权限。本组工具不提供删除 Topic、修改已有 Topic 或重置位点。平台数据 ETL 使用独立技能，须先发现对应服务端工具；技能文件存在不代表该功能已开放。
 

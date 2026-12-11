@@ -11,7 +11,7 @@ description: 测试服：在数据开发平台管理工作空间文件、Python/
 
 规划或新建用于数据开发的工作空间、脚本时，先读取[多项目数据开发规范](../development-standards/SKILL.md)；已有资源不因规范不符而改名或迁移。
 
-涉及业务数据或资源用途时，按[业务知识工作流](../knowledge/SKILL.md)优先检索，并主动记录用户披露的长期项目和平台事实。
+涉及业务数据或资源用途时，按[业务知识工作流](../knowledge/SKILL.md)优先检索，并按该技能主动记录符合条件的长期业务逻辑。
 
 工作空间是管理和运行轻量项目的管理员共享资源：文件保存在磁盘，绑定一个可复用的 Python 或 Node 环境，符合命名约定的文件就是执行入口。通过平台 MCP 管理，不直接修改服务器磁盘、Git、元数据库或执行进程；先发现 `workspace_*`、`environment_*` 和必要的 `connection_*` 工具，以服务端实际 schema 为准。工作空间级权限隔离尚未实现；脚本定时任务的配置和恢复见 `dev-data-platform-scheduled-tasks`。
 

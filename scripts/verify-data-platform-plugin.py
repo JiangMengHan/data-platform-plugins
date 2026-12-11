@@ -14,6 +14,7 @@ def files(root: Path) -> set[Path]:
         result.add(Path("GENERATED.md"))
     result.update(path.relative_to(root) for path in (root / "assets").rglob("*") if path.is_file())
     result.update(path.relative_to(root) for path in (root / "skills").rglob("*") if path.is_file())
+    result.update(path.relative_to(root) for path in (root / "hooks").rglob("*") if path.is_file())
     return result
 
 
@@ -26,8 +27,10 @@ def main() -> int:
     subprocess.run([sys.executable, str(project / "scripts/sync-data-platform-plugins.py"), "--check"], check=True)
     source = project / "plugins" / args.plugin
     manifest = json.loads((source / ".codex-plugin" / "plugin.json").read_text())
-    if manifest.get("name") != args.plugin or not manifest.get("version") or manifest.get("skills") != "./skills/" or manifest.get("mcpServers") != "./.mcp.json":
+    if manifest.get("name") != args.plugin or not manifest.get("version") or manifest.get("skills") != "./skills/" or manifest.get("mcpServers") != "./.mcp.json" or manifest.get("hooks") != "./hooks/hooks.json":
         raise ValueError("invalid plugin manifest")
+    if not (source / "hooks/hooks.json").is_file() or not (source / "hooks/knowledge_review.py").is_file() or not (source / "hooks/command-tools.json").is_file():
+        raise ValueError("missing knowledge review hook resources")
     for field in ("composerIcon", "logo"):
         icon = manifest.get("interface", {}).get(field, "")
         if not icon.startswith("./assets/") or not (source / icon).is_file():

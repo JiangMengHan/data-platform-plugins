@@ -28,12 +28,19 @@ codex plugin add dev-data-platform@data-platform-private
 
 测试插件连接内网测试服，使用者需具备相应网络访问能力。线上插件只在用户对当前任务明确要求访问线上时使用。
 
+## 业务知识复核钩子
+
+插件包含 `PostToolUse` 和 `Stop` 钩子：本轮调用平台登记为 `Command` 的 MCP 工具后，在结束前要求 AI 按知识技能复核是否有值得保存的业务逻辑；仅调用 `Query` 工具不会触发。混合读写的 `sql_console_execute` 按平台的 `Command` 分类处理。钩子按环境和会话轮次隔离，状态只包含无内容的标记，不保存对话、工具参数或结果。未登记的新工具不会触发，平台工具分类变化时需同步命令列表。
+
+运行命令钩子需要 Python 3.9 或更新版本，并由宿主支持插件钩子。安装或更新插件后，应在 Codex 的 Hooks 页面审核并信任对应钩子；未启用、未信任、进程中断或宿主不支持时不保证执行。钩子不会扩大平台写入授权或线上访问范围。
+
 ## 维护与发布
 
 - `plugins/data-platform/`：共享技能、参考资料、环境图标及基础清单。
 - `plugins/dev-data-platform/`、`plugins/prod-data-platform/`：生成的环境插件，不单独编辑。
 - `.agents/plugins/marketplace.json`：Codex 插件市场清单。
 - `scripts/sync-data-platform-plugins.py`：生成环境插件；`--check` 只核对是否同步。
+- `scripts/sync-mcp-command-tools.py`：以指定平台源码的 MCP 注册表核对或更新钩子命令列表；插件构建不依赖平台源码。
 - `scripts/verify-data-platform-plugin.py` 与 `scripts/test_platform_plugins.py`：校验资源、环境隔离及技能引用。
 - `tests/`：插件示例的运行与模板测试。
 
@@ -43,6 +50,13 @@ codex plugin add dev-data-platform@data-platform-private
 python3 scripts/sync-data-platform-plugins.py
 pnpm install --frozen-lockfile
 make check
+```
+
+平台 MCP 工具或 `Query` / `Command` 分类变化时，先从对应版本的平台源码同步并核对命令列表，再执行上面的同步与检查：
+
+```bash
+python3 scripts/sync-mcp-command-tools.py --registry ../data-platform/backend/internal/transport/mcp/registry.go --write
+python3 scripts/sync-mcp-command-tools.py --registry ../data-platform/backend/internal/transport/mcp/registry.go
 ```
 
 核对差异、平台服务兼容性及两个环境包后，提交并推送至此仓库的 `main`；已配置该市场的客户端可以刷新到新版本。不要将密码、令牌、私钥或完整连接串提交到仓库。平台能力发生变化时，需在同一任务同步维护对应插件，而不是以插件发布代替平台发布。

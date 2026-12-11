@@ -4,9 +4,10 @@
   "author": {
     "name": "Data Platform Team"
   },
-  "version": "0.1.97",
+  "version": "0.1.98",
   "skills": "./skills/",
   "mcpServers": "./.mcp.json",
+  "hooks": "./hooks/hooks.json",
   "interface": {
     "displayName": "数据开发平台（线上）",
     "shortDescription": "线上：数据开发平台",

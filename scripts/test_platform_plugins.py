@@ -8,7 +8,10 @@ import os
 import posixpath
 import re
 import sqlite3
+import subprocess
+import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -121,6 +124,125 @@ class PluginEnvironmentTest(unittest.TestCase):
                     self.assertTrue(skill.read_text().endswith("drift\n"))
             finally:
                 sync.ROOT = previous_root
+
+
+class KnowledgeReviewHookTest(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(prefix="knowledge-hooks-", dir=os.environ["TMPDIR"])
+        self.addCleanup(self.temp.cleanup)
+        self.data = Path(self.temp.name) / "plugin-data"
+
+    def invoke(self, plugin, event, *, data=True):
+        root = sync.ROOT / "plugins" / plugin
+        env = dict(os.environ, PLUGIN_ROOT=str(root), PYTHONDONTWRITEBYTECODE="1")
+        if data:
+            env["PLUGIN_DATA"] = str(self.data)
+        else:
+            env.pop("PLUGIN_DATA", None)
+        result = subprocess.run(
+            [sys.executable, str(root / "hooks/knowledge_review.py")],
+            input=json.dumps(event, ensure_ascii=False), text=True, capture_output=True, env=env, check=True,
+        )
+        self.assertEqual(result.stderr, "")
+        return json.loads(result.stdout)
+
+    @staticmethod
+    def event(plugin, tool, *, session="session-a", turn="turn-a"):
+        return {
+            "hook_event_name": "PostToolUse", "session_id": session, "turn_id": turn,
+            "tool_name": "mcp__" + plugin.replace("-", "_") + "__" + tool,
+            "tool_input": {"private": "SECRET_NOT_FOR_STORAGE"},
+            "tool_response": {"result": "PRIVATE_RESULT_NOT_FOR_STORAGE"},
+        }
+
+    @staticmethod
+    def stop(*, session="session-a", turn="turn-a", active=False):
+        return {"hook_event_name": "Stop", "session_id": session, "turn_id": turn, "stop_hook_active": active}
+
+    def test_matchers_only_include_declared_commands_and_own_environment(self):
+        for plugin in sync.ENVIRONMENTS:
+            root = sync.ROOT / "plugins" / plugin
+            commands = json.loads((root / "hooks/command-tools.json").read_text())
+            config = json.loads((root / "hooks/hooks.json").read_text())
+            matcher = config["hooks"]["PostToolUse"][0]["matcher"]
+            prefix = "mcp__" + plugin.replace("-", "_") + "__"
+            for command in commands:
+                self.assertRegex(prefix + command, matcher)
+            for query in ("identity_me", "knowledge_search", "connection_tables", "sql_console_query_start", "data_api_query_checked", "workspace_runs", "unknown_future_tool"):
+                self.assertIsNone(re.match(matcher, prefix + query), (plugin, query))
+            other = "prod-data-platform" if plugin.startswith("dev-") else "dev-data-platform"
+            self.assertIsNone(re.match(matcher, "mcp__" + other.replace("-", "_") + "__data_api_create"))
+            self.assertRegex(prefix + "sql_console_execute", matcher)
+
+    def test_query_and_unknown_tools_do_not_schedule_a_review(self):
+        plugin = "dev-data-platform"
+        for tool in ("identity_me", "knowledge_search", "data_api_query", "unknown_future_tool"):
+            self.assertEqual(self.invoke(plugin, self.event(plugin, tool)), {})
+        self.assertEqual(self.invoke(plugin, self.stop()), {})
+        self.assertFalse(self.data.exists())
+
+    def test_command_reviews_once_per_turn_without_storing_payload(self):
+        plugin = "dev-data-platform"
+        self.assertEqual(self.invoke(plugin, self.event(plugin, "data_api_create")), {})
+        self.assertEqual(self.invoke(plugin, self.event(plugin, "data_api_publish")), {})
+        state = self.data / "knowledge-review"
+        self.assertEqual(len(list(state.glob("*.pending"))), 1)
+        for path in state.iterdir():
+            self.assertEqual(path.read_bytes(), b"")
+            self.assertNotIn("SECRET", path.name)
+        result = self.invoke(plugin, self.stop())
+        self.assertEqual(result.get("decision"), "block")
+        self.assertIn("dev-data-platform-business-knowledge", result["reason"])
+        self.assertNotIn("SECRET_NOT_FOR_STORAGE", result["reason"])
+        self.assertNotIn("PRIVATE_RESULT_NOT_FOR_STORAGE", result["reason"])
+        self.assertEqual(self.invoke(plugin, self.event(plugin, "knowledge_create")), {})
+        self.assertEqual(self.invoke(plugin, self.stop(active=True)), {})
+        self.assertEqual(self.invoke(plugin, self.stop(active=True)), {})
+        self.assertEqual(len(list(state.glob("*.reviewed"))), 1)
+        self.assertEqual(len(list(state.glob("*.pending"))), 0)
+        self.assertEqual(self.invoke(plugin, self.event(plugin, "data_api_create", turn="turn-b")), {})
+        self.assertEqual(self.invoke(plugin, self.stop(turn="turn-b"))["decision"], "block")
+
+    def test_other_hook_continuation_does_not_skip_first_review(self):
+        plugin = "dev-data-platform"
+        self.invoke(plugin, self.event(plugin, "workspace_run_start"))
+        self.assertEqual(self.invoke(plugin, self.stop(active=True))["decision"], "block")
+        self.assertEqual(self.invoke(plugin, self.stop(active=True)), {})
+
+    def test_environments_and_sessions_do_not_share_markers(self):
+        dev, prod = "dev-data-platform", "prod-data-platform"
+        self.invoke(dev, self.event(dev, "data_api_create"))
+        self.assertEqual(self.invoke(prod, self.stop()), {})
+        self.assertEqual(self.invoke(dev, self.stop(session="other-session")), {})
+        self.assertEqual(self.invoke(dev, self.event(prod, "data_api_create")), {})
+        self.assertEqual(self.invoke(dev, self.stop())["decision"], "block")
+        self.invoke(prod, self.event(prod, "data_api_create"))
+        result = self.invoke(prod, self.stop())
+        self.assertEqual(result["decision"], "block")
+        self.assertIn("prod-data-platform-business-knowledge", result["reason"])
+        self.assertIn("未明确要求线上时不连接线上", result["reason"])
+
+    def test_invalid_context_warns_without_exposing_input(self):
+        plugin = "dev-data-platform"
+        result = self.invoke(plugin, self.event(plugin, "data_api_create"), data=False)
+        self.assertIn("不可用", result["systemMessage"])
+        self.assertNotIn("SECRET_NOT_FOR_STORAGE", json.dumps(result, ensure_ascii=False))
+        self.assertEqual(self.invoke(plugin, self.stop(), data=False), {})
+
+    def test_stale_markers_are_removed_without_touching_other_files(self):
+        plugin = "dev-data-platform"
+        state = self.data / "knowledge-review"
+        state.mkdir(parents=True)
+        expired = state / ("a" * 64 + ".pending")
+        expired.touch()
+        old = time.time() - 25 * 60 * 60
+        os.utime(expired, (old, old))
+        other = state / "unrelated.txt"
+        other.write_text("keep")
+        self.invoke(plugin, self.event(plugin, "data_api_create"))
+        self.assertFalse(expired.exists())
+        self.assertEqual(other.read_text(), "keep")
+
 
 if __name__ == "__main__":
     unittest.main()

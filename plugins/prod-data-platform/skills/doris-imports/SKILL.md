@@ -11,7 +11,7 @@ description: 线上：通过数据开发平台管理主 Doris 的 Routine Load �
 
 规划或新建导入作业与数据链路时，先读取[多项目数据开发规范](../development-standards/SKILL.md)；沿用已有 Topic、表和其他资源的真实名称及配置。
 
-涉及业务数据或资源用途时，按[业务知识工作流](../knowledge/SKILL.md)优先检索，并主动记录用户披露的长期项目和平台事实。
+涉及业务数据或资源用途时，按[业务知识工作流](../knowledge/SKILL.md)优先检索，并按该技能主动记录符合条件的长期业务逻辑。
 
 先调用 `connection_primary_doris_get`，取返回的 `connectionId`、`connection.runtimeGeneration`、主设置 `revision` 和数据库范围；主连接未设置、不可用或用户无管理员权限时说明原因，不切换身份或绕过。使用 `doris_sql_query` 安全查询内部 Catalog 的数据库列表。
 

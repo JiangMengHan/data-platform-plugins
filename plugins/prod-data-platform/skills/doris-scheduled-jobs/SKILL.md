@@ -11,7 +11,7 @@ description: 线上：通过数据开发平台创建、查看和管理 Doris 原
 
 规划或新建数据开发作业时，先读取[多项目数据开发规范](../development-standards/SKILL.md)；已有作业和库表不因规范不符而重建或改名。
 
-涉及业务数据或资源用途时，按[业务知识工作流](../knowledge/SKILL.md)优先检索，并主动记录用户披露的长期项目和平台事实。
+涉及业务数据或资源用途时，按[业务知识工作流](../knowledge/SKILL.md)优先检索，并按该技能主动记录符合条件的长期业务逻辑。
 
 本技能管理 Doris 自己调度的 INSERT Job，区别于 Routine Load、Streaming Job、物化视图刷新及平台轻量调度。创建或评估时间规则时先读[官方语法、参数与平台限制](references/scheduled-job-reference.md)。普通定时 Job 没有修改或删除重建接口；不要把两个独立操作说成原子修改。
 
