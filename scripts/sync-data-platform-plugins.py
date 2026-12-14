@@ -43,7 +43,7 @@ def hook_config(name: str) -> bytes:
             ]
             if len(local_files) != 1:
                 raise ValueError("expected one local file PreToolUse hook group")
-            local_files[0]["matcher"] = "^mcp__" + name.replace("-", "_") + "__(?:data_etl_task_create|data_etl_task_patch)$"
+            local_files[0]["matcher"] = "^mcp__" + name.replace("-", "_") + "__(?:data_etl_task_create|data_etl_task_patch|workspace_node_create|workspace_node_save)$"
     return (json.dumps(config, ensure_ascii=False, indent=2) + "\n").encode()
 
 

@@ -1,16 +1,16 @@
 {
-  "description": "在数据 ETL 发送前展开受支持的本地配置文件，并在数据平台命令后检查本轮是否有值得记录的业务知识。",
+  "description": "在数据 ETL 和工作空间发送前展开受支持的本地文本文件，并在数据平台命令后检查本轮是否有值得记录的业务知识。",
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "^mcp__dev_data_platform__(?:data_etl_task_create|data_etl_task_patch)$",
+        "matcher": "^mcp__dev_data_platform__(?:data_etl_task_create|data_etl_task_patch|workspace_node_create|workspace_node_save)$",
         "hooks": [
           {
             "type": "command",
             "command": "python3 \"${PLUGIN_ROOT}/hooks/local_file_input.py\"",
             "commandWindows": "py -3 -c \"import os,runpy;runpy.run_path(os.path.join(os.environ['PLUGIN_ROOT'],'hooks','local_file_input.py'),run_name='__main__')\"",
             "timeout": 5,
-            "statusMessage": "展开本地 ETL 配置文件"
+            "statusMessage": "展开受支持的本地配置文件"
           }
         ]
       },

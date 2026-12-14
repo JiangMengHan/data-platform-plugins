@@ -8,4 +8,4 @@
 
 远程部署URL由用户或维护者明确提供，issuer/resource与部署配置一致；旧CLI不接受MCP条目auth扩展。不要覆盖个人config.toml或读取宿主凭据文件来修连接。
 
-ETL 调用使用 `transformConfigFile` 却返回 `local_file_input_unresolved` 时，说明本地钩子没有展开文件，平台不会读取客户端路径。先确认插件已包含 `local_file_input.py`、Hooks 页面已启用并信任对应 `PreToolUse` 钩子，且调用带 `confirmed:true`；随后开启新会话重新发现插件。文件必须是当前工作区内的相对路径、普通 UTF-8 文件且不超过 512 KiB，不接受绝对路径或符号链接。不要改用临时 HTTP 客户端规避授权和审计边界。
+ETL 调用使用 `transformConfigFile`，或工作空间调用使用 `contentFile`，却返回 `local_file_input_unresolved` 时，说明本地钩子没有展开文件，平台不会读取客户端路径。先确认插件已包含 `local_file_input.py`、Hooks 页面已启用并信任对应 `PreToolUse` 钩子；ETL 创建或更新还必须带 `confirmed:true`，工作空间草稿写入不需要该字段。随后开启新会话重新发现插件。文件必须是当前工作区内的单个普通 UTF-8 文本文件，不接受绝对路径、符号链接、目录、二进制或批量内容：ETL 映射不超过 512 KiB 且不能为空，工作空间文件不超过 1 MiB 并允许空文件。不要改用临时 HTTP 客户端规避授权和审计边界。
