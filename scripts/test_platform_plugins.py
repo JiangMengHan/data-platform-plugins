@@ -176,15 +176,21 @@ class KnowledgeReviewHookTest(unittest.TestCase):
                 self.assertIsNone(re.match(matcher, "mcp__" + other.replace("-", "_") + "__data_api_create"))
                 self.assertRegex(prefix + "sql_console_execute", matcher)
 
-    def test_local_file_hook_matches_only_etl_create_and_patch(self):
+    def test_local_file_hook_matches_supported_etl_and_workspace_writes(self):
         for plugin in sync.ENVIRONMENTS:
             root = sync.ROOT / "plugins" / plugin
             config = json.loads((root / "hooks/hooks.json").read_text())
             group = next(group for group in config["hooks"]["PreToolUse"] if "local_file_input.py" in json.dumps(group))
             prefix = "mcp__" + plugin.replace("-", "_") + "__"
-            self.assertRegex(prefix + "data_etl_task_create", group["matcher"])
-            self.assertRegex(prefix + "data_etl_task_patch", group["matcher"])
-            for tool in ("data_etl_task_delete", "data_etl_task_list", "data_api_create"):
+            for tool in ("data_etl_task_create", "data_etl_task_patch", "workspace_node_create", "workspace_node_save"):
+                self.assertRegex(prefix + tool, group["matcher"])
+            for tool in (
+                "data_etl_task_delete",
+                "data_etl_task_list",
+                "data_api_create",
+                "workspace_node_create_binary",
+                "workspace_node_save_binary",
+            ):
                 self.assertIsNone(re.match(group["matcher"], prefix + tool))
 
     def test_query_and_unknown_tools_do_not_schedule_a_review(self):
@@ -302,6 +308,29 @@ class LocalFileInputHookTest(unittest.TestCase):
             config["transformConfig"] = inline
         return {"requestId": "a" * 32, "config": config, "confirmed": confirmed}
 
+    def workspace_input(self, tool, *, file=None, inline=None, kind="file", confirmed=None):
+        value = {
+            "workspaceId": "a" * 32,
+            "id": "b" * 32,
+            "requestId": "c" * 32,
+            "parentId": "d" * 32,
+            "name": "main.py",
+            "kind": kind,
+            "draftRevision": 1,
+        }
+        if tool == "workspace_node_save":
+            value.update({"id": "e" * 32, "draftRevision": 2, "revision": 1})
+            value.pop("parentId")
+            value.pop("name")
+            value.pop("kind")
+        if file is not None:
+            value["contentFile"] = file
+        if inline is not None:
+            value["content"] = inline
+        if confirmed is not None:
+            value["confirmed"] = confirmed
+        return value
+
     def test_expands_create_and_patch_and_removes_file_field(self):
         mapping = 'root = this.raw\n# "中文" and quotes\n'
         (self.workspace / "mapping.blobl").write_text(mapping, encoding="utf-8")
@@ -354,6 +383,77 @@ class LocalFileInputHookTest(unittest.TestCase):
                 return
             result = self.invoke("dev-data-platform", "data_etl_task_create", self.create_input(file="link.blobl"))
             self.assertEqual(result["hookSpecificOutput"]["permissionDecision"], "deny")
+
+    def test_expands_workspace_create_and_save_without_confirmation(self):
+        content = "print('中文')\n# local file input\n"
+        (self.workspace / "main.py").write_text(content, encoding="utf-8")
+        for plugin in sync.ENVIRONMENTS:
+            for tool in ("workspace_node_create", "workspace_node_save"):
+                with self.subTest(plugin=plugin, tool=tool):
+                    result = self.invoke(plugin, tool, self.workspace_input(tool, file="main.py"))
+                    output = result["hookSpecificOutput"]
+                    self.assertEqual(output["permissionDecision"], "allow")
+                    self.assertEqual(output["updatedInput"]["content"], content)
+                    self.assertNotIn("contentFile", output["updatedInput"])
+                    self.assertNotIn("confirmed", output["updatedInput"])
+                    self.assertNotIn(content, output["permissionDecisionReason"])
+
+    def test_workspace_empty_file_and_one_mib_limit(self):
+        (self.workspace / "empty.py").touch()
+        (self.workspace / "limit.py").write_bytes(b"x" * (1 << 20))
+        (self.workspace / "oversized.py").write_bytes(b"x" * ((1 << 20) + 1))
+        for tool in ("workspace_node_create", "workspace_node_save"):
+            with self.subTest(tool=tool):
+                empty = self.invoke("dev-data-platform", tool, self.workspace_input(tool, file="empty.py"))
+                self.assertEqual(empty["hookSpecificOutput"]["updatedInput"]["content"], "")
+
+                limit = self.invoke("dev-data-platform", tool, self.workspace_input(tool, file="limit.py"))
+                self.assertEqual(limit["hookSpecificOutput"]["permissionDecision"], "allow")
+                self.assertEqual(len(limit["hookSpecificOutput"]["updatedInput"]["content"]), 1 << 20)
+
+                oversized = self.invoke("dev-data-platform", tool, self.workspace_input(tool, file="oversized.py"))
+                self.assertEqual(oversized["hookSpecificOutput"]["permissionDecision"], "deny")
+
+    def test_workspace_rejects_directory_conflicts_and_unsafe_files(self):
+        outside = Path(self.temp.name) / "outside.py"
+        outside.write_text("print('outside')", encoding="utf-8")
+        invalid = self.workspace / "invalid.py"
+        invalid.write_bytes(b"\xff")
+        nul = self.workspace / "nul.py"
+        nul.write_bytes(b"print('x')\x00")
+        directory = self.workspace / "directory"
+        directory.mkdir()
+        for tool in ("workspace_node_create", "workspace_node_save"):
+            with self.subTest(tool=tool, case="directory"):
+                result = self.invoke(
+                    "dev-data-platform",
+                    tool,
+                    self.workspace_input(tool, file="main.py", kind="directory"),
+                )
+                self.assertEqual(result["hookSpecificOutput"]["permissionDecision"], "deny")
+            with self.subTest(tool=tool, case="conflict"):
+                result = self.invoke(
+                    "dev-data-platform",
+                    tool,
+                    self.workspace_input(tool, file="main.py", inline="print('inline')"),
+                )
+                self.assertEqual(result["hookSpecificOutput"]["permissionDecision"], "deny")
+            for path in (str(outside), "../outside.py", "invalid.py", "nul.py", "directory", ""):
+                with self.subTest(tool=tool, path=path):
+                    result = self.invoke("dev-data-platform", tool, self.workspace_input(tool, file=path))
+                    self.assertEqual(result["hookSpecificOutput"]["permissionDecision"], "deny")
+        if hasattr(os, "symlink"):
+            target = self.workspace / "target.py"
+            target.write_text("print('target')", encoding="utf-8")
+            link = self.workspace / "link.py"
+            try:
+                link.symlink_to(target)
+            except OSError:
+                return
+            for tool in ("workspace_node_create", "workspace_node_save"):
+                with self.subTest(tool=tool, path="link.py"):
+                    result = self.invoke("dev-data-platform", tool, self.workspace_input(tool, file="link.py"))
+                    self.assertEqual(result["hookSpecificOutput"]["permissionDecision"], "deny")
 
 
 if __name__ == "__main__":
