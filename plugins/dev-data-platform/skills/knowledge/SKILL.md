@@ -39,7 +39,7 @@ description: 测试服：在数据开发平台的交流和开发中主动检索�
 - 新知识优先沿用现有合适目录；需要新建时可参考 `平台/平台规则`、`平台/数据连接`、`项目/<项目名>/业务规则` 或 `项目/<项目名>/指标口径`，按实际内容逐步建立，不预建空目录。目录只用于组织，不替代 `scope` 或授权；建议结构不要求改名或迁移已有知识。
 - 保存前调用 `knowledge_search`（需要查重时 `status: "all"`）和 `knowledge_get` 核对同范围已有知识。无相近条目时先调用 `knowledge_new_id`，再用原 ID 调用 `knowledge_create`；明确是对现有规则的更正时，取得最新 `revision`，优先使用已发现的 `knowledge_patch` 只提交变更字段并保留修订历史。项目规则不要覆盖全局规则。
 - 用户描述与已有知识冲突时，保留原知识并及时向用户说明冲突，确认新描述是更正原规则、适用于不同范围或时间，还是仅针对当前任务；等待用户回复后，再根据其意思决定更新现有条目、补充适用范围或保留原状。在确认前不新增或更新该冲突事实，当前任务标记为待确认。测试和线上知识库按各自环境维护，不擅自复制知识或假定连接和资源归属在两环境相同。
-- 写入成功后才能声称已经记录；失败或没有启用此工具时说明未完成。知识写入和目录命令支持 `attemptId` 时，调用前生成并保存 32 位小写十六进制编号；结果未知时用 `operation_attempt_get` 的 `tool`、原 `attemptId` 和已知的可选 `resourceId` 查询本人操作，同时保留原条目 ID、修订及操作编号，通过 `knowledge_get`、历史和操作日志辅助核对。查无记录不证明提交未发生，编号只用于查证，不是幂等键，不自动重放或换 ID 重试。
+- 写入成功后才能声称已经记录；失败或没有启用此工具时说明未完成。知识写入、彻底删除和目录命令支持 `attemptId` 时，调用前生成并保存 32 位小写十六进制编号；结果未知时用 `operation_attempt_get` 的 `tool`、原 `attemptId` 和已知的可选 `resourceId` 查询本人操作，同时保留原条目 ID、修订及操作编号，通过 `knowledge_get`、历史和操作日志辅助核对。查无记录不证明提交未发生，编号只用于查证，不是幂等键，不自动重放或换 ID 重试。
 
 ## 目录及版本
 
@@ -47,5 +47,6 @@ description: 测试服：在数据开发平台的交流和开发中主动检索�
 - 目录只用于组织知识；历史分类字段不代表知识当前所在目录。原分类迁移为顶层目录，包含斜杠的名称不会被拆分；普通维护不得为套用建议结构而自动重命名、迁移或重组已有知识。用户要求整理时按整理流程确定范围和依据。插件和服务器独立升级，应以实际发现的工具为准。
 - `knowledge_search` 接收 `input` 对象（`scope`、可选 `folderId`、`keywords`、`status`、`page`、`pageSize`）；`knowledge_create` 接收 `id` 和 `input`，`knowledge_patch` 接收 `id`、`revision` 和需修改的字段。知识输入使用 `scope`、`folderId`、`title`、`content`、`keywords`、`related`、`sourceKind`、`sourceNote`、`status`。目录变更或创建结果未知时先查询目录和操作日志，不自动重放。
 - 使用 `knowledge_patch` 时，传 `id`、当前 `revision` 和 `input` 中需要修改的字段；未提供的字段保持当前值，显式空数组清空关键词/关联对象，显式空字符串可清空来源备注或设置全局范围。`folderId` 必须指定有效目录，不能清空。服务按原修订持锁合并及校验；发生 `knowledge_revision_conflict` 时重新读取并核对，不重放过期计划。
+- 只有用户明确要求彻底删除具体知识时才使用 `knowledge_delete`：先读取当前条目，传 `id`、当前 `revision`、`confirmed: true`，可选 `attemptId`。该操作删除正文及全部修订历史，不可恢复；目录保留，操作审计只保留删除事实。普通查重、合并或过期清理仍优先归档，不能借删除功能绕过未明确授予的删除范围；结果未知时按原工具和尝试编号核对，不重放。
 - 使用 `knowledge_folder_patch` 时，传目录 `id`、`revision`、`confirmed: true` 和仅包含变更字段的 `input`；省略父目录保持原值，明确传空 `parentId` 才移到根。移动时使用 `knowledge_tree_move_checked`，明确填写所有源/目标修订、目标和位置；移动到根要显式传目标类型 `folder`、空目标 ID、零目标修订和 `inner`。
 - 需要定位历史版本时，优先用 `knowledge_history_summaries` 分页读取修订元数据，再用 `knowledge_history_get` 按 `id`、`revision` 读取所需版本的完整 Markdown；`hasMore` 说明是否还有下一页。分页是逐次观察，期间新增修订可能导致翻页重复或移动，不能当作固定快照。旧服务只有 `knowledge_history` 时按其 schema 读取完整历史，不能把摘要当作正文。

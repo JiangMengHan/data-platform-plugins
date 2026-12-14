@@ -58,6 +58,7 @@
   "kafka_message_send",
   "kafka_topic_create",
   "knowledge_create",
+  "knowledge_delete",
   "knowledge_folder_create",
   "knowledge_folder_delete",
   "knowledge_folder_patch",
