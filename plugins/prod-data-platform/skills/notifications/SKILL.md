@@ -3,11 +3,11 @@ name: prod-data-platform-notifications
 description: 线上：在数据开发平台管理企业微信 Webhook 与邮件组渠道、发送系统通知，并为定时任务显式配置运行通知和核对投递记录。
 ---
 
-**当前环境：线上。** 只有用户对当前任务明确要求连接线上时才使用 `prod-data-platform` 对应的 MCP 工具；不混用测试服，未明确时先询问。
+**当前环境：线上。** 只有用户对当前任务明确要求连接线上时才使用 `prod-data-platform` 对应的 MCP 工具，不混用测试服。环境不明确时先询问。只读授权不含写入。线上删除须先说明目标、影响和恢复限制，取得明确确认。
 
 # 通知中心
 
-需要多项关联业务操作共同完成当前任务时，先遵循[多操作任务的方案与确认](../task-planning/SKILL.md)，澄清需求、统一展示详细方案并取得用户明确认可后再执行；制定方案所需的只读核对按该技能处理。
+多项关联业务操作或单项高风险操作（含线上删除）先按[任务方案与高风险操作确认](../task-planning/SKILL.md)核对影响并取得明确认可。已批准的同一方案无需逐步重复确认。
 
 通知中心是管理员共享资源：企业微信机器人 Webhook 和邮件组是投递渠道，定时任务按版本显式选择通知模式与渠道，管理员也可以向平台全部启用用户或指定邮件组发送系统公告。全部操作通过平台 MCP 完成，先发现 `notification_*` 工具并以实际 schema 为准。默认没有任何通知：任务不配置就不发送；不存在按渠道自动订阅。
 
@@ -15,8 +15,10 @@ description: 线上：在数据开发平台管理企业微信 Webhook 与邮件�
 
 - `notification_channel_list` 支持 `type`（`WECOM` / `EMAIL_GROUP`）、`keyword` 和 `status`（默认 `ACTIVE`，亦可 `DELETED` / `ALL`）。删除为软删除；需要恢复时先查已删除渠道，再以当前 `revision` 和确认调用 `notification_channel_restore`，恢复后仍停用。Webhook 渠道只返回 `urlSummary` 脱敏摘要，永远不要索取或猜测完整地址。
 - 新增 `WECOM` 时先调用 `sensitive_input_begin`：`action=notification_webhook_create`，`target` 为渠道名，`context.notification` 包含与后续 `input` 一致的 `name`、`description`、`enabled`、`messageType`（`TEXT` / `MARKDOWN_V2`）、`mentionAll` 和 `revision:0`。请本人打开返回的受保护网页填写企业微信机器人地址；就绪后调用 `notification_channel_create`，传相同非秘密 `input`、`inputRef` 和 `confirmed:true`。地址不得放入聊天或工具参数，平台加密保存并只返回脱敏摘要。`EMAIL_GROUP` 使用 1–50 个合法 `recipients`，不传 `inputRef`。
-- 优先使用 `notification_channel_patch` 修改部分字段：传 `id`、最新 `revision`、`patch` 和 `confirmed:true`，省略字段保持原值，Webhook 不可通过 patch 更换。`notification_channel_update` 是完整替换，必须传完整非秘密 `input`，缺省字段会使用零值；默认保留原 Webhook。需要更换时，先用 `action=notification_webhook_update`、`target=渠道 ID`、`context.notification`（包含新配置和当前 `revision`）建立受保护输入，并在完整更新时传 `inputRef`。页面与提交内容、目标、用户和连接必须一致。启停优先用 `notification_channel_set_enabled_checked`，传最新 `revision` 并明确传 `enabled:true/false`。删除只传 `id` 和 `confirmed:true`，被当前或待发布任务配置、活动或待核对运行所用版本、待发送或发送中投递引用时拒绝删除；普通历史版本和终结投递不因此阻塞。
-- `notification_channel_test` 向渠道发送固定测试消息；`requestId` 用于结果未知时核对，`status=SUCCEEDED` 只表示本次测试被渠道接受；测试允许停用渠道，正式投递还须核对渠道是否启用。SMTP 接受也不保证最终送达。
+- 优先使用 `notification_channel_patch` 修改部分字段：传 `id`、最新 `revision`、`patch` 和 `confirmed:true`，省略字段保持原值，Webhook 不可通过 patch 更换。`notification_channel_update` 是完整替换，必须传完整非秘密 `input`，缺省字段会使用零值；默认保留原 Webhook。需要更换时，先用 `action=notification_webhook_update`、`target=渠道 ID`、`context.notification`（包含新配置和当前 `revision`）建立受保护输入，并在完整更新时传 `inputRef`。页面与提交内容、目标、用户和连接必须一致。启停优先用 `notification_channel_set_enabled_checked`，传最新 `revision` 并明确传 `enabled:true/false`。
+
+- 删除前用 `notification_channel_get` 核对名称、ID、修订、启用状态和脱敏目标，说明投递影响和恢复后仍停用。`notification_channel_delete` 只接收 `id` 和 `confirmed:true`，不校验用户看过的修订。执行前重读，变化时暂停并重新确认。重读无法消除并发窗口，若用户要求严格限定某一修订，说明限制并暂停。服务端在事务内检查当前或待发布任务配置、活动或待核对运行、待发送或发送中投递等引用，若受阻不得自动改任务或取消投递。普通历史版本和终结投递不因此阻塞。
+- `notification_channel_test` 会真实发送固定测试消息，须先确认渠道、接收范围及实际投递意图；`requestId` 用于结果未知时核对，`status=SUCCEEDED` 只表示本次测试被渠道接受；测试允许停用渠道，正式投递还须核对渠道是否启用。SMTP 接受也不保证最终送达。
 
 ## 任务通知
 
@@ -35,7 +37,7 @@ description: 线上：在数据开发平台管理企业微信 Webhook 与邮件�
 - `recipientScope`：`ALL_USERS`（平台全部启用用户，邮件密送）或 `EMAIL_GROUPS`（配合 `emailGroupIds`）；两种范围去重后的收件人总数均为 1–500 人。
 - `webhookChannelIds`：可选，同时发送企业微信。正文原样进入投递，HTML 不自动转纯文本；按渠道配置发送 text 或 markdown_v2，分别最多 2048 或 4096 字节，超长会截断。
 
-发送前先使用 `notification_announcement_preview`，`input` 传相同的 `recipientScope`、`emailGroupIds`、`webhookChannelIds`，向用户确认范围、人数与渠道；预览不发送消息或返回收件人地址。把返回的 `audienceToken` 原样用于 `notification_announcement_send`，平台在受理时复核当前用户、收件人集合和渠道修订。渠道或用户目录变化、服务重启后需重新预览，不能猜测令牌或复用旧确认。使用令牌的投递固定渠道修订；派发前修订已变化时标记失败且不发送，匹配时使用已核对的渠道快照；邮件收件人使用受理时快照。未传令牌的旧调用保持原有派发行为。公告正文与收件人明细不进入审计；不要将密码、令牌或敏感凭据写入公告。需要筛选历史时优先 `notification_announcement_summaries`，正文按需使用 `notification_announcement_get`；原 `notification_announcement_list` 仍返回完整历史。
+发送前先使用 `notification_announcement_preview`，`input` 传相同的 `recipientScope`、`emailGroupIds`、`webhookChannelIds`，向用户确认最终标题、正文、范围、人数与渠道。预览令牌不绑定正文，正文变化后也须重新确认。预览不发送消息或返回收件人地址。把返回的 `audienceToken` 原样用于 `notification_announcement_send`，平台在受理时复核当前用户、收件人集合和渠道修订。渠道或用户目录变化、服务重启后需重新预览，不能猜测令牌或复用旧确认。使用令牌的投递固定渠道修订；派发前修订已变化时标记失败且不发送，匹配时使用已核对的渠道快照；邮件收件人使用受理时快照。未传令牌的旧调用保持原有派发行为。公告正文与收件人明细不进入审计；不要将密码、令牌或敏感凭据写入公告。需要筛选历史时优先 `notification_announcement_summaries`，正文按需使用 `notification_announcement_get`；原 `notification_announcement_list` 仍返回完整历史。
 
 ## 投递记录与重发
 

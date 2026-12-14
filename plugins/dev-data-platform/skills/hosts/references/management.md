@@ -12,6 +12,6 @@
 
 编辑先读 `host_get`，构造完整计划，保留未要求修改的名称、描述、IP 和端口，填写 `hostId`、新的 `requestId` 及读到的 `expectedUpdatedAt`。调用 `host_update` 并确认：保留密钥使用 `credentialAction=keep`，不提供 `inputRef`；替换密钥使用 `credentialAction=replace`，先调用 `sensitive_input_begin`，`action=host_update`、`target=hostId`、`context={"host": plan}`，请本人在页面核对并填写新密钥，再提交同一计划和引用。保存前代理仍会进行连接与身份检查。
 
-移除使用 `host_remove`，传 `hostId`、新 `requestId`、从 `host_get` 取得的 `expectedUpdatedAt` 与 `confirmed=true`。移除仅删除平台登记，不停止或卸载代理。修订冲突时重新读取后由用户决定；不要替换为猜测的修订。
+移除前展示平台登记名称、主机身份及诊断入口变化，明确不会停止或卸载代理。取得确认后使用 `host_remove`，传 `hostId`、新 `requestId`、从 `host_get` 取得的 `expectedUpdatedAt` 与 `confirmed=true`。修订冲突时重新读取后由用户决定；不要替换为猜测的修订。
 
 每次写入前保存该次 `requestId`。超时、断连或 `effect=unknown` 时用 `host_command_get({"requestId":"原编号"})` 核对已提交回执；回执包括该次名称和描述快照。查不到不证明未执行，也不能重发同一操作或推断操作失败。`operationId` 是审计编号，不提供幂等或替代业务请求编号。受保护引用绑定本人、OAuth 连接、用途、目标和完整计划，五分钟有效且只能使用一次；计划变化须重新申请。

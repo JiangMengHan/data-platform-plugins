@@ -1,4 +1,22 @@
-# 写入结果检查
+# 原操作核对索引
+
+每次写入前先查实际工具契约。仅生成该工具支持的请求或尝试编号，随原动作、环境、本人身份、资源 ID 和版本保留，收到回执后记下操作编号。不要保存密码、令牌、SQL 或原始业务数据。
+
+| 原命令 | 响应丢失时优先查询 |
+| --- | --- |
+| 支持可选 `attemptId` 的命令，如知识删除、部分创建、复制、缓存变更和数据导出创建 | `operation_attempt_get` 传原 `tool`、原 `attemptId` 和已知的结果 `resourceId`。复制目标未知时省略，不填源 ID。 |
+| 工作空间、草稿节点、发布或恢复 | `workspace_request_get` 传原动作和 `requestId`。变量用 `workspace_variable_request_get`，运行、停止及运行文件删除用 `workspace_run_request_get`，后两者另需原 `workspaceId`。 |
+| 定时任务、ETL、主机管理 | 分别用 `scheduled_task_request_get`（原完整动作和 `requestId`）、`data_etl_request_get` 或 `host_command_get`（原 `requestId`）。核对返回目标、动作和关联运行。 |
+| SQL 工作台执行、写接口、面板写绑定 | 按原 `attemptId` 分别查 `sql_console_attempt_get`、`data_api_sql_attempt_get`、`report_panel_attempt`，带齐原连接、接口或面板版本及绑定。 |
+| Doris SQL、Routine Load 控制作业、定时 Job | 用原连接及 `attemptId` 分别查 `doris_sql_attempt_get`、`doris_routine_load_attempt_get`、`doris_scheduled_job_attempt_get`。定时 Job 另传完整审计动作。有操作编号时可查 `doris_operation_get`。 |
+| Stream Load、报表导出登记 | 按各自协议查 `doris_stream_load_get` 或 `report_export_evidence`。预留上传不表示导入，登记导出不表示文件已保存。 |
+| 公告与投递 | 按[通知中心](../../notifications/SKILL.md)核对公告 ID、投递状态及原目标。重发可能重复，须重新预览并明确确认。 |
+
+没有可用尝试编号或专用入口时，例如连接删除、接口归档或通知渠道删除，保留已有操作编号，按实际可见的审计及资源状态辅助核实。当前状态不能单独证明某次命令的结果。查无、歧义或证据不足保持未知。不能用新编号重发，也不能给不支持的工具补造字段。
+
+先区分受理、终态、提交、可见和业务对账。部分成功要列出已完成步骤或批次，不能把失败推断为全部回滚。`workspace_reconcile` 可阻止原请求继续预留，`data_etl_run_reconcile` 可能让原运行重新排队。仅要求查看时不要发起这些命令。人工确认只在满足对应技能条件且用户明确认可后执行，不把原未知结果改报为成功。
+
+## 写入结果检查
 
 SQL 写入超时、断连或返回 `effect=unknown` 时，数据库可能已经执行。使用 `data_api_sql_attempt_get` 传原接口 `id` 和调用前保存的 `attemptId` 查询本人审计证据；Doris 直接 SQL 使用 `doris_sql_attempt_get` 传原 `connectionId` 和 `attemptId`。缺少记录或有多条匹配均保持未知，再根据授权检查目标数据库事实；平台不自动重试，编号不是幂等键。取消等待不撤回已发送 SQL。
 

@@ -8,6 +8,10 @@
 
 `report_tree_move` 的 `input` 包含 `sourceKind/sourceId/sourceRevision/targetKind/targetId/targetRevision/position`。种类为 `folder/report`；`before/after` 依目标排序，`inner` 进入目标目录。目录移动到根使用 `targetKind:"folder",targetId:"",targetRevision:0,position:"inner"`；报表必须位于目录。读取源、目标当前修订，不能将节点移入自身或后代。`report_copy` 接收 `id/confirmed/attemptId` 和 `input:{revision,versionNumber,folderId,name}`：复制最新保存配置到指定目录，副本创建为版本 1、未发布、禁用。
 
+## 归档报表或面板
+
+用 `report_get` 核实对象类型、目录、名称、管理 `revision`、当前保存和发布版本。核对在用入口和用户影响，说明归档将停用该资源、保留历史且不删除来源接口。仅在用户确认归档后，调用 `report_archive` 传 `id`、管理 `revision` 和 `confirmed:true`。不能承诺反归档。若用户只想暂停使用，应说明停用选项。删除目录不能替代归档。
+
 ## 创建和版本
 
 1. 从平台查询主接口当前发布参数和响应字段，并按 [definition.md](definition.md)、[forms.md](forms.md) 构造完整定义。需要选项接口时先核对其当前发布版本及无必填参数限制；不用填写接口版本。

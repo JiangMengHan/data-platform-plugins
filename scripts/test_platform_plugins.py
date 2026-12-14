@@ -67,7 +67,7 @@ class PluginEnvironmentTest(unittest.TestCase):
                         self.assertTrue(resolved.startswith("skills/"), resolved)
                         self.assertIn(resolved, generated)
 
-    def test_each_skill_routes_multi_operation_tasks_to_planning(self):
+    def test_each_skill_routes_to_planning(self):
         for plugin in sync.ENVIRONMENTS:
             generated = sync.generated_files(plugin)
             workflow = "skills/task-planning/SKILL.md"
@@ -76,6 +76,22 @@ class PluginEnvironmentTest(unittest.TestCase):
                 if path.endswith("/SKILL.md") and path != workflow:
                     with self.subTest(plugin=plugin, path=path):
                         self.assertIn("](../task-planning/SKILL.md)", content.decode())
+
+    def test_deletion_guide_covers_registered_resource_removals(self):
+        suffixes = ("_delete", "_archive", "_drop", "_remove")
+        for plugin in sync.ENVIRONMENTS:
+            with self.subTest(plugin=plugin):
+                package = sync.generated_files(plugin)
+                commands = json.loads(package["hooks/command-tools.json"])
+                expected = {tool for tool in commands if tool.endswith(suffixes)}
+                self.assertTrue(expected)
+                folder = "skills/task-planning/"
+                guide = "references/destructive-changes.md"
+                self.assertIn(f"]({guide})", package[folder + "SKILL.md"].decode())
+                # Compare actual command identifiers, independent of prose and section order.
+                names = package[folder + guide].decode().split("`")[1::2]
+                documented = {name for name in names if name.endswith(suffixes)}
+                self.assertEqual(expected, documented)
 
     def test_legacy_report_access_example_separates_system_permissions(self):
         with sqlite3.connect(":memory:") as db:

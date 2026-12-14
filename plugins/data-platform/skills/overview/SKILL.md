@@ -5,7 +5,9 @@ description: 查看平台任务运行、待核对、失败、执行容量和资�
 
 # 平台概览
 
-先按连接技能核对当前环境、本人身份和管理员角色。查找实际可用的 `platform_overview_get`；旧服务或未装配的服务可能没有该工具，不能因插件存在就声称服务已支持。概览是只读观察；需要多项关联操作时仍遵循[多操作任务方案与确认](../task-planning/SKILL.md)。
+多项关联业务操作或单项高风险操作（含线上删除）先按[任务方案与高风险操作确认](../task-planning/SKILL.md)核对影响并取得明确认可。已批准的同一方案无需逐步重复确认。
+
+先按连接技能核对当前环境、本人身份和管理员角色。概览只提供只读观察。发现实际可用的 `platform_overview_get`，不能仅凭插件存在就断言服务已支持。
 
 默认输入 `{}` 返回全部概览；可用 `sections` 选择 `capacity`、`current`、`recent`、`upcoming`、`resources`，`limit` 控制每区块样本数（默认 10，范围 1–20）。区块可为 `ok`、`stale`、`unavailable` 或 `not_configured`；读取 `observedAt`，不能把旧数据、不可用或缺失当成零。不同区块和模块不是同一数据库快照。
 

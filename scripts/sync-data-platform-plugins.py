@@ -98,9 +98,9 @@ def generated_files(name: str) -> dict[str, bytes]:
             if not separator:
                 raise ValueError(f"invalid skill frontmatter: {path}")
             if name.startswith("dev-"):
-                banner = "**当前环境：测试服。** 只使用 `dev-data-platform` 对应的 MCP 工具；不要混用线上插件。用户未指定环境时默认测试服。"
+                banner = "**当前环境：测试服。** 只使用 `dev-data-platform` 对应的 MCP 工具，不混用线上插件。日常任务未指定环境时默认测试服。删除、覆盖等操作的环境不明确时先澄清，不能默认执行。"
             else:
-                banner = "**当前环境：线上。** 只有用户对当前任务明确要求连接线上时才使用 `prod-data-platform` 对应的 MCP 工具；不混用测试服，未明确时先询问。"
+                banner = "**当前环境：线上。** 只有用户对当前任务明确要求连接线上时才使用 `prod-data-platform` 对应的 MCP 工具，不混用测试服。环境不明确时先询问。只读授权不含写入。线上删除须先说明目标、影响和恢复限制，取得明确确认。"
             text = first + separator + "\n" + banner + "\n\n" + rest.lstrip("\n")
         output["skills/" + relative] = text.encode()
     return output

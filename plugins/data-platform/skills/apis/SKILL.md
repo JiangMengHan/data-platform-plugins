@@ -1,13 +1,13 @@
 ---
 name: data-platform-apis
-description: 在数据开发平台创建、配置、保存、调试、发布或查询数据接口时使用。
+description: 在数据开发平台开发、保存、调试、发布或查询数据接口，执行写接口、评估下游影响、归档接口或管理目录。
 ---
 
 # 接口开发与查询
 
-需要多项关联业务操作共同完成当前任务时，先遵循[多操作任务的方案与确认](../task-planning/SKILL.md)，澄清需求、统一展示详细方案并取得用户明确认可后再执行；制定方案所需的只读核对按该技能处理。
+多项关联业务操作或单项高风险操作（含线上删除）先按[任务方案与高风险操作确认](../task-planning/SKILL.md)核对影响并取得明确认可。已批准的同一方案无需逐步重复确认。
 
-规划或新建数据接口、目录或新增业务查询逻辑时，先读取[多项目数据开发规范](../development-standards/SKILL.md)；已有资源不因规范不符而改名或迁移。
+规划、新建或改造数据接口、目录或新增业务查询逻辑时，先读取[多项目数据开发规范](../development-standards/SKILL.md)。已有资源不因规范不符而改名或迁移。
 
 处理具体业务的数据接口或 SQL 前，先按[业务知识工作流](../knowledge/SKILL.md)检索相关项目和平台事实；交流中按该技能主动记录符合条件的长期业务逻辑，不为补全未披露的信息追问。
 
@@ -20,9 +20,10 @@ description: 在数据开发平台创建、配置、保存、调试、发布或�
 - JOIN_QUERY/UNION_QUERY：[组合查询](references/composite.md)。
 - 加工、字典、汇总和RAW缓存：[结果处理](references/processing.md)。
 - SQL_EXECUTE 和批量执行：[写命令](references/write-commands.md)。
+- 版本切换、归档、移除或移动目录前，读[版本与目录维护](references/management.md)。
 
 先读取类型、连接元数据和接口定义。definitionJSON、paramsJSON、batchItemsJSON 使用精确 JSON 文本，禁止经 JavaScript Number 改写大整数或小数。元数据分页不等于业务结果分页：正式查询返回完整 FINAL，超限须明确失败，不能拼接分页伪装完整结果。
 
-保存配置追加版本，发布另行切换指向；保存版本查询和 SQL 调试仅接收已保存 versionId，不存在未保存草稿预览。树移动使用data_api_tree_move完成原子移动与排序；参数见[版本与目录维护](references/management.md)。EXPLAIN 只读，PROFILE 会实际执行查询，按用户明确选择设置 confirmExecution。
+保存配置追加版本，发布另行切换指向；保存版本查询和 SQL 调试仅接收已保存 versionId，不存在未保存草稿预览。树移动使用 `data_api_tree_move` 完成原子移动与排序。EXPLAIN 只读，PROFILE 会实际执行查询，按用户明确选择设置 confirmExecution。
 
 字典候选先指定当前接口 excludeApiId 并固定版本。RAW 缓存和 FINAL 区分；写成功后刷新失败单独说明。用户要求导出已获授权结果时由宿主导出，不绕过完整结果限额。

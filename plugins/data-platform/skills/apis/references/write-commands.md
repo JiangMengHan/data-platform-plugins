@@ -22,6 +22,8 @@
 
 先核对用户授权的表、WHERE条件和影响范围，替换真实连接修订；此例不代表任何已有items表可写。定义按精确JSON文本保存、发布、启用，执行前固定当前发布版本。
 
+实际执行前复核发布版本、参数和动态条件对目标范围的影响。批量更新、删除或覆盖按[删除与批量变更确认](../../task-planning/references/destructive-changes.md)展示范围、排除项和恢复限制。批参数条数不能代替预计受影响行数。关键过滤缺失、作用范围无法核实或实际参数超出批准范围时暂停，不能为试验先写一条真实记录。
+
 调用前生成并保存新的 32 位小写十六进制 `attemptId`，然后使用 `data_api_sql_execute`，提供该编号、接口 `id`、`expectedVersionId`、`confirmed:true` 和单项 `paramsJSON`，或用 `batchItemsJSON` 提交参数对象数组；单项和批量互斥。每次调用都会执行一次，`attemptId` 仅用于查证，不是幂等键。成功时返回执行结果、影响行数（可能为空）、耗时和操作编号。大整数与小数保持精确 JSON 文本。
 
 超时、断连或 `effect=unknown` 表示无法确认数据库效果，不能自动重试；用 `data_api_sql_attempt_get` 传原接口 `id` 和 `attemptId` 查询本人审计证据，再结合目标数据核对。记录缺失或存在多条匹配均保持未知，不代表未执行。取消等待不撤回已发送的 SQL。MySQL、MariaDB、SQL Server 和 Doris 批次使用数据库事务；MariaDB 的回滚能力取决于目标表存储引擎，ClickHouse 批次逐项执行，不能假设整批原子。

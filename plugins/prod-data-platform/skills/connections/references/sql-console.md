@@ -12,6 +12,8 @@ SQL Server 还支持 `kind:schemas`，提供 `database`、`page` 分页读取包
 
 用户要求停止时，用 `sql_console_query_cancel` 传原连接、查询编号及 `confirmed:true` 请求数据库原生取消，再用 `sql_console_query_get` 核对。取消受理不等于查询已经停止；`stop_unknown` 表示证据不足，应按返回的 `leaseId` 到连接的读取租约核对；先通过 `native_read_leases_page` 找到该租约的字符串 ID 和最新 `revision`，再按任务授权调用 `native_read_lease_reconcile`，传原连接 `id`、字符串 `leaseId` 和 `revision`。证据不足仍保持未知，不能因断开或看不到会话推断原查询已停止。后续返回 `stopConfirmed:true` 只表示原读取租约已有停止证据，原查询的结果仍不可用，不能推断其完成或取消结果。数据库及账号权限影响停止能力和证明范围。
 
+修改数据或执行 DDL 前，在授权范围内核对最终 SQL、实际涉及的库表和过滤条件。跨库对象也要确认。覆盖、删除和批量操作按[删除与批量变更确认](../../task-planning/references/destructive-changes.md)说明影响及恢复路径。不得通过工作台、脚本或其他入口绕过 Doris 管理等工具明确拒绝的操作。用户只要求查看时，优先使用与任务匹配的受控只读入口。
+
 `sql_console_execute` 接收 `connectionId`、`expectedRuntimeGeneration`、可选初始 `database`、唯一 `attemptId`、完整 `sql`、`confirmed:true` 和可选 `maxRows`/`maxBytes`，继续支持经本人授权的数据库写入、DDL 和其他命令。每次调用使用独立会话并在调用结束时关闭，不能跨调用保留事务、临时表或变量。平台仅对可证明安全的无状态只读查询在断线时最多自动重试一次，视图等无法证明安全的来源及写入不会自动重放。所有语句均可能产生副作用，包括 SELECT 和存储过程；在用户确认前不得调用。SQL、结果和凭据不得写入普通日志或持久笔记；不得把密码、密钥或其他秘密放进聊天或 MCP 参数，涉及秘密时使用相应的受保护输入功能或由本人通过安全渠道处理。
 
 返回的 `resultText` 是精确 JSON 文本，`sets` 各自包含 `columns` 与 `rows`；多结果集独立显示，数字按精确文本处理。`affectedRowsAvailable:false` 表示驱动未提供可信影响行数；空结果集不等于影响行数为零。结果受行数、字段、字节与时间预算约束；超限或断连后的执行结果可能未知，不能视为未执行。

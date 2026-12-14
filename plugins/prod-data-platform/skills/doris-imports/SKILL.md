@@ -3,19 +3,21 @@ name: prod-data-platform-doris-imports
 description: 线上：通过数据开发平台管理主 Doris 的 Routine Load 作业，使用持久分片协议执行 Stream Load，并理解导入参数和状态。
 ---
 
-**当前环境：线上。** 只有用户对当前任务明确要求连接线上时才使用 `prod-data-platform` 对应的 MCP 工具；不混用测试服，未明确时先询问。
+**当前环境：线上。** 只有用户对当前任务明确要求连接线上时才使用 `prod-data-platform` 对应的 MCP 工具，不混用测试服。环境不明确时先询问。只读授权不含写入。线上删除须先说明目标、影响和恢复限制，取得明确确认。
 
 # Doris 导入管理
 
-需要多项关联业务操作共同完成当前任务时，先遵循[多操作任务的方案与确认](../task-planning/SKILL.md)，澄清需求、统一展示详细方案并取得用户明确认可后再执行；制定方案所需的只读核对按该技能处理。
+多项关联业务操作或单项高风险操作（含线上删除）先按[任务方案与高风险操作确认](../task-planning/SKILL.md)核对影响并取得明确认可。已批准的同一方案无需逐步重复确认。
 
-规划或新建导入作业与数据链路时，先读取[多项目数据开发规范](../development-standards/SKILL.md)；沿用已有 Topic、表和其他资源的真实名称及配置。
+规划、新建或改造导入作业与数据链路时，先读取[多项目数据开发规范](../development-standards/SKILL.md)。沿用已有 Topic、表和其他资源的真实名称及配置。
 
 涉及业务数据或资源用途时，按[业务知识工作流](../knowledge/SKILL.md)优先检索，并按该技能主动记录符合条件的长期业务逻辑。
 
 先调用 `connection_primary_doris_get`，取返回的 `connectionId`、`connection.runtimeGeneration`、主设置 `revision` 和数据库范围；主连接未设置、不可用或用户无管理员权限时说明原因，不切换身份或绕过。使用 `doris_sql_query` 安全查询内部 Catalog 的数据库列表。
 
 ### 暂停、恢复和停止
+
+用户说“停一下”时先区分暂时暂停与永久终止。确认中列出数据库、作业名和 ID、当前状态、已派发任务及下游影响。不能确认用户要永久终止时不执行 `STOP`。`confirmationName` 由工具校验作业名，不能代替用户对不可恢复后果的明确认可。
 
 - **暂停 `PAUSE`**：暂时中止调度，作业仍可管理；只有 `PAUSED` 状态可调用 `doris_routine_load_resume_checked` 恢复，通常从原消费进度继续。已派发的子任务可能继续完成，故不能保证暂停确认时数据立即停止变化；Kafka 数据保留不足也可能导致恢复失败。参考官方 [PAUSE ROUTINE LOAD](https://doris.apache.org/docs/4.x/sql-manual/sql-statements/data-modification/load-and-export/PAUSE-ROUTINE-LOAD/) 和 [RESUME ROUTINE LOAD](https://doris.apache.org/docs/4.x/sql-manual/sql-statements/data-modification/load-and-export/RESUME-ROUTINE-LOAD/)。
 - **停止 `STOP`**：永久终止当前作业，状态为 `STOPPED`，不能通过 `RESUME` 重启；从作业生命周期看相当于移出活动任务，若以后还要导入，必须创建新的作业，并重新确认 Kafka 起始 offset 等配置，避免重复或漏读。停止本身不会删除已导入的目标表数据或 Kafka Topic。不要把停止当作“暂时停一下”；参考官方 [STOP ROUTINE LOAD](https://doris.apache.org/docs/4.x/sql-manual/sql-statements/data-modification/load-and-export/STOP-ROUTINE-LOAD/)。

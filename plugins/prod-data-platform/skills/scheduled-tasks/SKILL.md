@@ -1,15 +1,15 @@
 ---
 name: prod-data-platform-scheduled-tasks
-description: 线上：通过数据开发平台配置、运行和核对工作空间脚本任务或普通查询接口到已支持数据连接的目标表的平台定时导入任务。
+description: 线上：在数据开发平台创建、调整、启停、删除和核对工作空间脚本任务或查询接口定时导入任务，处理手动运行、历史回填与待核对记录。
 ---
 
-**当前环境：线上。** 只有用户对当前任务明确要求连接线上时才使用 `prod-data-platform` 对应的 MCP 工具；不混用测试服，未明确时先询问。
+**当前环境：线上。** 只有用户对当前任务明确要求连接线上时才使用 `prod-data-platform` 对应的 MCP 工具，不混用测试服。环境不明确时先询问。只读授权不含写入。线上删除须先说明目标、影响和恢复限制，取得明确确认。
 
 # 平台定时任务
 
-需要多项关联业务操作共同完成当前任务时，先遵循[多操作任务的方案与确认](../task-planning/SKILL.md)，澄清需求、统一展示详细方案并取得用户明确认可后再执行；制定方案所需的只读核对按该技能处理。
+多项关联业务操作或单项高风险操作（含线上删除）先按[任务方案与高风险操作确认](../task-planning/SKILL.md)核对影响并取得明确认可。已批准的同一方案无需逐步重复确认。
 
-规划或新建定时任务及其数据链路时，先读取[多项目数据开发规范](../development-standards/SKILL.md)；已有资源不因规范不符而改名或迁移。
+规划、新建或改造定时任务及其数据链路时，先读取[多项目数据开发规范](../development-standards/SKILL.md)。已有资源不因规范不符而改名或迁移。
 
 涉及业务数据或资源用途时，按[业务知识工作流](../knowledge/SKILL.md)优先检索，并按该技能主动记录符合条件的长期业务逻辑。
 
@@ -26,7 +26,7 @@ description: 线上：通过数据开发平台配置、运行和核对工作空�
 同一工作空间的同一路径在手动运行和不同定时任务之间互斥；已有待执行、运行中或待核对任务时，新的手动触发直接拒绝，定时到点记录跳过。入口待核对时先处理原运行，不重放。升级前已受理的重复运行在领取时发现冲突会明确失败，不执行脚本。
 
 1. 用 `scheduled_task_workspace_create` 传新的 `requestId`、`name`、`rule:{zone,cron?}`、`definition:{workspaceId,workspaceVersionId,entryPath,arguments?}`、可选 `notifyMode` / `notifyChannelIds` 和 `confirmed:true`。保存只做静态校验，任务初始停用；依赖将在运行时安装。更新使用 `scheduled_task_workspace_update_safe` 并传任务 `id` 和最新 `revision`，应保留已有参数和通知配置；成功后切换当前配置，已受理运行保留原快照。
-2. 创建或保存成功后通过 `scheduled_task_set_enabled` 启用，无单独的任务发布动作；手动运行用 `scheduled_task_workspace_run_now` 传 `id`、最新 `revision`、新 `requestId` 和 `confirmed:true`。规则使用五字段 Cron 和 IANA 时区，Cron 留空表示仅手动；运行均使用任务当前发布的空间版本，不受空间草稿改动影响。下一次启动读取最新空间变量和所有可用数据连接；不要在代码、工具参数、聊天或日志中提供凭据。
+2. 仅在已授权启用时通过 `scheduled_task_set_enabled` 启用，无单独的任务发布动作；手动运行用 `scheduled_task_workspace_run_now` 传 `id`、最新 `revision`、新 `requestId` 和 `confirmed:true`。规则使用五字段 Cron 和 IANA 时区，Cron 留空表示仅手动；运行均使用任务当前发布的空间版本，不受空间草稿改动影响。下一次启动读取最新空间变量和所有可用数据连接；不要在代码、工具参数、聊天或日志中提供凭据。
 3. 用 `scheduled_task_run_get`、`scheduled_task_run_list` 和 `scheduled_task_trigger_list` 查看受理、终态和计划跳过；脚本运行的 `workspaceId` 与运行 `id` 可直接用于 `workspace_run_get` 和 `workspace_run_output`，增量读取直到没有剩余输出。`PLATFORM_TASK_ID`、`PLATFORM_RUN_ID`、`PLATFORM_TRIGGER_TIME`、`PLATFORM_TASK_TIMEZONE` 和 `PLATFORM_TRIGGER_TYPE` 由平台注入；时间为触发时刻，类型为 `cron` 或 `manual`。
 4. 取消只提交意图。中断后的 `needs_verification` 不证明未执行，先通过 `workspace_run_get` 检查原进程退出证据，再检查原运行输出及目标数据，不自动重跑。在用户明确确认已核对外部影响后，才使用 `scheduled_task_workspace_acknowledge` 携带运行 `id`、运行最新 `revision`、新 `requestId` 和 `confirmed:true` 解除后续运行阻塞；原运行继续保留结果未知的事实。响应不明用 `scheduled_task_request_get` 查询原动作和原 `requestId`。
 
@@ -42,6 +42,17 @@ description: 线上：通过数据开发平台配置、运行和核对工作空�
 
 旧版单源运行的证据中，步骤若有 `legacy:true`，表示历史版本没有记录逐步骤回执；该步骤展示为未知是占位信息，不代表已有步骤级审计事实。保留并查看原始源读取与批次记录，必要时在核实后人工确认，不重放原运行。
 
-删除前停用任务，确认没有未结束、核对中或未经人工确认的未知运行，并通过 `scheduled_task_get` 获取最新 `revision`；经用户确认后调用 `scheduled_task_delete`，传 `id`、`revision`、新 `requestId` 和 `confirmed:true`。已人工确认但结果仍未知的导入任务可以删除，原运行、凭据占用、来源引用及目标依赖继续保留；删除不证明原执行已结束。历史未知结果本身不阻塞其他功能或发布，实际仍在运行的任务仍须排空。使用 `scheduled_task_list` 的 `deletedUnresolved:true` 查看此类已删除任务及原修订，先调用 `scheduled_task_restore` 传 `id`、该 `revision`、新 `requestId` 和 `confirmed:true`，恢复后任务保持停用并可继续核对。删除或恢复结果未知分别按原 `requestId` 和动作 `scheduled_task.delete` 或 `scheduled_task.restore` 查询。删除不移除来源接口或目标数据。
+## 删除与恢复
+
+先只读检查任务状态、当前生效版本、时区和计划、运行及待核对事实。任务仍启用时说明停用后哪些后续触发或供数会受影响，给出“仅停用”“停用并删除”“暂不操作”的选择。不能为了核查先停用，不能自动取消运行或代用户作人工确认。停用不撤销已经受理的运行。
+
+- 对已停用任务，用 `scheduled_task_get` 核实 `revision` 仍与批准时一致。若本次获准先停用，用原回执核对任务身份和受理结果，再重读任务，核实仅出现预期的停用变更。回执不提供最新修订，不能猜测修订号。
+- 确认没有未结束、核对中或未经人工确认的未知运行。发现新运行或意外修改时暂停。仅在删除也获批准时调用 `scheduled_task_delete`，传 `id`、核实后的 `revision`、新 `requestId` 和 `confirmed:true`。删除保留历史，不移除来源接口或目标数据。
+- 仍有未知导入结果但均已人工确认的任务允许在满足前述条件后删除。原运行、凭据占用、来源引用及目标依赖继续保留。删除不证明原执行已结束。历史未知结果本身不阻塞其他功能或发布，实际运行中的工作仍须排空。
+- 用 `scheduled_task_list` 的 `deletedUnresolved:true` 查看此类已删除任务及保留修订。恢复获准后用 `scheduled_task_restore` 传 `id`、该 `revision`、新 `requestId` 和 `confirmed:true`。恢复后保持停用并可继续核对。删除或恢复结果未知时，用 `scheduled_task_request_get` 传原 `requestId` 和动作 `scheduled_task.delete` 或 `scheduled_task.restore` 核对。
+
+普通已删除任务没有通用恢复入口。恢复、重新启用和再次运行分别按用户明确授权执行。
+
+## 后台执行与权限
 
 后台执行需要预先绑定启用的 SERVICE 主体；如未配置，请管理员在管理端“数据开发 → 定时任务 → 后台执行设置”中创建或绑定，插件不管理该主体。仅管理员在已有授权范围内操作；凭据不进入聊天，参数、SQL 和查询结果不写普通日志或审计，仅在获得授权时展示必要业务内容。定时导入适配版本、权限及数据可见性的实际验证以平台状态与任务记录为准。

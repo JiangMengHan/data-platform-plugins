@@ -5,9 +5,9 @@ description: 通过数据开发平台查看 Kafka 集群、创建和浏览 Topic
 
 # Kafka 管理
 
-需要多项关联业务操作共同完成当前任务时，先遵循[多操作任务的方案与确认](../task-planning/SKILL.md)，澄清需求、统一展示详细方案并取得用户明确认可后再执行；制定方案所需的只读核对按该技能处理。
+多项关联业务操作或单项高风险操作（含线上删除）先按[任务方案与高风险操作确认](../task-planning/SKILL.md)核对影响并取得明确认可。已批准的同一方案无需逐步重复确认。
 
-规划或新建 Topic 时，先读取[多项目数据开发规范](../development-standards/SKILL.md)；已有 Topic 沿用实际名称和配置，不因规范不符而调整。
+规划、新建或改造 Topic 时，先读取[多项目数据开发规范](../development-standards/SKILL.md)。已有 Topic 沿用实际名称和配置，不因规范不符而调整。
 
 涉及数据或 Topic 的业务含义时，按[业务知识工作流](../knowledge/SKILL.md)优先检索，并按该技能主动记录符合条件的长期业务逻辑。
 
@@ -20,6 +20,8 @@ description: 通过数据开发平台查看 Kafka 集群、创建和浏览 Topic
 - Topic 或消费组详情选择分区信息时，可传 `partitionPage`（从 1 开始）和 `partitionPageSize`（默认及上限 100）限制本次返回；分页须显式选择含分区的 `sections`，例如 Topic 使用 `sections:["partitions"]` 或 `["offsets"]`，消费组使用 `sections:["partitions"]`；不能只在默认详情上加分页。结果 `partitionPagination` 给出页码、总数和 `hasMore`。分页按分区身份排序，不保证跨请求快照；Kafka 本身仍可能读取全部位点和 lag，分页只限制返回内容。
 - `kafka_message_sample_checked`：必须明确传 `topic` 和单个 `partition`，可传 `mode`（`EARLIEST`、`OFFSET`、`TIMESTAMP`、`RECENT`，默认 `RECENT`）；`OFFSET` 模式还要传十进制字符串 `offset`，`TIMESTAMP` 传 Unix 毫秒 `timestamp`，`limit` 默认 20、最多 100。结果中的 `topic`、`partition`、`mode` 表示本次样本范围；单分区样本不能代表整个 Topic。近期样本只做有界回看，`truncated=true` 表示达到读取预算；读取不加入业务消费组、不提交位点。样本使用客户端默认的 `read_uncommitted`，可能包含尚未提交或已中止的事务记录；不能当作 ETL 的 `read_committed` 消费结果。二进制值以 Base64 和对应编码标记返回；null Header 值会显示为空字符串，不能据此保真复制。
 - `kafka_message_send`：传 `topic`、`value`，可选 `key`、`partition`、`headers` 和 `encoding`（`text` / `base64`，默认 text）；发送一条真实消息。发送 Kafka null Value 时省略 `value` 并设 `tombstone:true`，空字符串与 null 不同。顶层 `encoding` 同时作用于 Key 和 Value；混合文本及二进制时，应将两者都按所选编码提交。Headers 是按顺序排列的 `{name,value,encoding?}` 数组，各 Header 独立指定编码；该格式无法还原 null Header 值。Broker 确认只表示消息写入 Kafka，不代表 Doris 已导入；读取事务输出时，下游需使用 `read_committed` 才能避免读取未提交或已中止的事务记录。
+
+`kafka_topic_create` 和 `kafka_message_send` 没有通用 `confirmed` 字段，仍要有相应授权。发送前核对实际集群、Topic、消息数量、业务含义、Key、分区、下游影响及是否为 tombstone。测试消息也可能触发入库和通知，只有明确批准真实发送时才能发送。只验证转换逻辑时，优先在授权范围内使用 `data_etl_preview` 或本地样本，不向业务 Topic 投递。
 
 根据用户授权执行创建和发送，不要在错误或日志中复制消息内容。超时或断连后结果未知时不要自动重发；可查看 Topic、样本和下游结果，但不能仅凭同名 Topic 或相同 Key 断定某次请求成功。
 

@@ -28,6 +28,12 @@ codex plugin add dev-data-platform@data-platform-private
 
 测试插件连接内网测试服，使用者需具备相应网络访问能力。线上插件只在用户对当前任务明确要求访问线上时使用。
 
+## 操作前的确认
+
+多项关联业务操作和单项高风险操作按[任务方案与高风险操作确认](plugins/data-platform/skills/task-planning/SKILL.md)处理。只要求评估时限于获准的只读检查。线上删除先核对对象、影响和恢复能力，具体情形见[删除与批量变更确认](plugins/data-platform/skills/task-planning/references/destructive-changes.md)。同一方案已获明确批准时，无需逐步重复确认。发生意外变化或结果未知时停止相关步骤，按[原操作核对索引](plugins/data-platform/skills/recovery/references/commands.md)查证。
+
+[数据开发规范](plugins/data-platform/skills/development-standards/SKILL.md)涵盖新建、存量改造、历史回填、上线和验收。这些指引约束插件的操作流程，平台仍按本人身份、实际工具和服务端规则执行。安装插件不授予线上访问、业务写入或长期知识维护权限。
+
 ## 业务知识复核钩子
 
 插件包含 `PreToolUse`、`PostToolUse` 和 `Stop` 钩子：本轮调用或尝试调用平台登记为 `Command` 的 MCP 工具后，在结束前要求 AI 按知识技能复核是否有值得保存的业务逻辑；仅调用 `Query` 工具不会触发。前置标记用于覆盖宿主不会触发 `PostToolUse` 的失败调用，不能把失败或拒绝视为成功。混合读写的 `sql_console_execute` 按平台的 `Command` 分类处理。钩子按环境和会话轮次隔离，状态只包含无内容的标记，不保存对话、工具参数或结果。未登记的新工具不会触发，平台工具分类变化时需同步命令列表。

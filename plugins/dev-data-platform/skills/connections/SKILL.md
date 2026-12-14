@@ -3,13 +3,13 @@ name: dev-data-platform-connections
 description: 测试服：在数据开发平台发现、测试或维护数据库连接，浏览库表、字段和样本，或按用户授权通过 SQL 工作台执行数据库语句时使用。
 ---
 
-**当前环境：测试服。** 只使用 `dev-data-platform` 对应的 MCP 工具；不要混用线上插件。用户未指定环境时默认测试服。
+**当前环境：测试服。** 只使用 `dev-data-platform` 对应的 MCP 工具，不混用线上插件。日常任务未指定环境时默认测试服。删除、覆盖等操作的环境不明确时先澄清，不能默认执行。
 
 # 连接发现与维护
 
-需要多项关联业务操作共同完成当前任务时，先遵循[多操作任务的方案与确认](../task-planning/SKILL.md)，澄清需求、统一展示详细方案并取得用户明确认可后再执行；制定方案所需的只读核对按该技能处理。
+多项关联业务操作或单项高风险操作（含线上删除）先按[任务方案与高风险操作确认](../task-planning/SKILL.md)核对影响并取得明确认可。已批准的同一方案无需逐步重复确认。
 
-规划或新建数据连接时，先读取[多项目数据开发规范](../development-standards/SKILL.md)；已有连接不因规范不符而改名或重复创建。
+规划、新建或改造数据连接时，先读取[多项目数据开发规范](../development-standards/SKILL.md)。已有连接不因规范不符而改名或重复创建。
 
 涉及连接、数据库、表的业务含义或数据开发时，先按[业务知识工作流](../knowledge/SKILL.md)检索相关项目和平台事实；只主动记录符合该技能条件的长期业务逻辑，简单资源归属不自动入库，也不为完善知识而追问。
 
@@ -18,7 +18,7 @@ description: 测试服：在数据开发平台发现、测试或维护数据库�
 - 浏览数据库、表、字段、DDL和样本时，按需阅读 [发现参数与顺序](references/discovery.md)。
 - 查看 `connection_get` 的连接池运行指标时，阅读[指标范围及口径](references/discovery.md)。
 - 需要执行受限只读查询或在独立会话中执行用户授权的数据库命令时，阅读 [SQL 工作台](references/sql-console.md)。
-- 创建/修改/启停/主连接/凭据维护时，按需阅读 [连接变更](references/maintenance.md)。
+- 创建/修改/启停/删除/主连接/凭据维护时，按需阅读 [连接变更](references/maintenance.md)。
 - 连接分组是可选的组织方式，可通过 `connection_group_list` 查看，按需创建、修改和删除空分组；分组不改变连接授权或数据库访问。
 - SSH 跳板机通过 `ssh_bastion_list` / `ssh_bastion_get` 管理；连接选择跳板机后，数据库 IP、域名和回环地址均从跳板机的网络环境解析和访问。Doris 暂不支持 SSH。详见 [连接变更](references/maintenance.md)。
 
