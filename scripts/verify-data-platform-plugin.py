@@ -29,8 +29,8 @@ def main() -> int:
     manifest = json.loads((source / ".codex-plugin" / "plugin.json").read_text())
     if manifest.get("name") != args.plugin or not manifest.get("version") or manifest.get("skills") != "./skills/" or manifest.get("mcpServers") != "./.mcp.json" or manifest.get("hooks") != "./hooks/hooks.json":
         raise ValueError("invalid plugin manifest")
-    if not (source / "hooks/hooks.json").is_file() or not (source / "hooks/knowledge_review.py").is_file() or not (source / "hooks/command-tools.json").is_file():
-        raise ValueError("missing knowledge review hook resources")
+    if not all((source / "hooks" / name).is_file() for name in ("hooks.json", "knowledge_review.py", "local_file_input.py", "command-tools.json")):
+        raise ValueError("missing plugin hook resources")
     for field in ("composerIcon", "logo"):
         icon = manifest.get("interface", {}).get(field, "")
         if not icon.startswith("./assets/") or not (source / icon).is_file():

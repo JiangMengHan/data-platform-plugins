@@ -1,6 +1,6 @@
 # Bloblang 转换配置
 
-平台将 Bento Bloblang v1.18.0 的 Go 库嵌入受限子进程。创建或更新任务时，`transformConfig` 是**完整 Bloblang 映射的 UTF-8 文本字符串**，不是 JSON 规则对象，也不是 Bento 整套 YAML 配置。MCP 外层参数使用 JSON 时，映射中的换行和引号按普通 JSON 字符串转义。
+平台将 Bento Bloblang v1.18.0 的 Go 库嵌入受限子进程。创建或更新任务时，配置必须提供 `transformConfig` 或 `transformConfigFile` 之一。`transformConfig` 是**完整 Bloblang 映射的 UTF-8 文本字符串**，不是 JSON 规则对象，也不是 Bento 整套 YAML 配置；MCP 外层参数使用 JSON 时，映射中的换行和引号按普通 JSON 字符串转义。`transformConfigFile` 用于已安装并信任插件的 Codex 客户端，传当前工作区内相对路径；本地钩子在 MCP 发送前读取普通 UTF-8 文件、填入 `transformConfig` 并删除文件字段。平台会拒绝未展开的文件参数，不支持该钩子的客户端仍须传完整文本。
 
 `this.raw` 是单条 Kafka Value 的 UTF-8 文本；Kafka null 会失败，空字符串与 null 不同。`this.meta.topic`、`this.meta.partition`、`this.meta.offset` 是可信 Kafka 位置，Offset 保持字符串。`root` 可返回一个字符串、UTF-8 字节、最多 64 个字符串或字节组成的数组、空数组，或 `deleted()`。每个数组元素生成一条输出；其他结果类型、非法元素或执行错误阻断整个批次。结果原样发送到输出 Topic，平台不会解析、拼接、注入字段或验证 `表名|JSON`，也不检查 Doris 表是否存在。Key 和 Headers 按任务的元数据模式由平台处理，不提供给映射，但会复制到每条输出。
 
@@ -94,7 +94,19 @@ root = $rows.enumerated().map_each(item -> "%s|%s".format(
 }
 ```
 
-修改已保存任务时，先读取完整配置，用 `data_etl_task_patch` 提交 `id`、当前 `revision`、新 `requestId`、`confirmed:true` 和 `patch.transformConfig` 中的**完整 Bloblang 文本**。保存创建新修订，运行中任务继续使用原修订；应用新版本前先确认旧运行停止。原请求结果未知时按原 `requestId` 核对，不重复提交。
+工作区已有大映射文件时，可把 `transformConfig` 换成相对路径：
+
+```json
+{
+  "config": {
+    "transformConfigFile": "mappings/order-events.bloblang"
+  }
+}
+```
+
+钩子要求调用同时带 `confirmed:true`，只读取当前工作区内的普通 UTF-8 文件，最大 512 KiB，拒绝绝对路径、工作区越界和符号链接；它不在钩子状态或普通输出中保存文件正文。文件被读取一次后，发送的就是该次读取的完整内容。若返回 `local_file_input_unresolved`，检查插件是否启用并信任 `local_file_input.py` 钩子；仍未生效时开启新会话。该机制不改变平台鉴权、审计或请求核对，也不能把文件正文当作不会离开电脑的秘密。
+
+修改已保存任务时，先读取完整配置，用 `data_etl_task_patch` 提交 `id`、当前 `revision`、新 `requestId`、`confirmed:true` 和 `patch.transformConfig` 中的**完整 Bloblang 文本**，或提交与它互斥的 `patch.transformConfigFile`。保存创建新修订，运行中任务继续使用原修订；应用新版本前先确认旧运行停止。原请求结果未知时按原 `requestId` 核对，不重复提交。
 
 保存后用返回的任务 ID 和修订调用 `data_etl_preview`，传 `messages`（如 `[{"value":"{\"event\":\"login\",\"id\":\"u1\"}"}]`）。逐条核对输出的表名、JSON 和字段；过滤项输出数组为空。预览不会发送到 Kafka 或推进位点，也不证明 Doris 已入库。
 

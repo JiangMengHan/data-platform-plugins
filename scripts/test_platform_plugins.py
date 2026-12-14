@@ -166,7 +166,8 @@ class KnowledgeReviewHookTest(unittest.TestCase):
             config = json.loads((root / "hooks/hooks.json").read_text())
             prefix = "mcp__" + plugin.replace("-", "_") + "__"
             for event in ("PreToolUse", "PostToolUse"):
-                matcher = config["hooks"][event][0]["matcher"]
+                groups = config["hooks"][event]
+                matcher = next(group["matcher"] for group in groups if "knowledge_review.py" in json.dumps(group))
                 for command in commands:
                     self.assertRegex(prefix + command, matcher)
                 for query in ("identity_me", "knowledge_search", "connection_tables", "sql_console_query_start", "data_api_query_checked", "workspace_runs", "unknown_future_tool"):
@@ -174,6 +175,17 @@ class KnowledgeReviewHookTest(unittest.TestCase):
                 other = "prod-data-platform" if plugin.startswith("dev-") else "dev-data-platform"
                 self.assertIsNone(re.match(matcher, "mcp__" + other.replace("-", "_") + "__data_api_create"))
                 self.assertRegex(prefix + "sql_console_execute", matcher)
+
+    def test_local_file_hook_matches_only_etl_create_and_patch(self):
+        for plugin in sync.ENVIRONMENTS:
+            root = sync.ROOT / "plugins" / plugin
+            config = json.loads((root / "hooks/hooks.json").read_text())
+            group = next(group for group in config["hooks"]["PreToolUse"] if "local_file_input.py" in json.dumps(group))
+            prefix = "mcp__" + plugin.replace("-", "_") + "__"
+            self.assertRegex(prefix + "data_etl_task_create", group["matcher"])
+            self.assertRegex(prefix + "data_etl_task_patch", group["matcher"])
+            for tool in ("data_etl_task_delete", "data_etl_task_list", "data_api_create"):
+                self.assertIsNone(re.match(group["matcher"], prefix + tool))
 
     def test_query_and_unknown_tools_do_not_schedule_a_review(self):
         plugin = "dev-data-platform"
@@ -253,6 +265,95 @@ class KnowledgeReviewHookTest(unittest.TestCase):
         self.invoke(plugin, self.event(plugin, "data_api_create"))
         self.assertFalse(expired.exists())
         self.assertEqual(other.read_text(), "keep")
+
+
+class LocalFileInputHookTest(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(prefix="local-file-hook-", dir=os.environ["TMPDIR"])
+        self.addCleanup(self.temp.cleanup)
+        self.workspace = Path(self.temp.name) / "workspace"
+        self.workspace.mkdir()
+
+    def invoke(self, plugin, tool, tool_input):
+        root = sync.ROOT / "plugins" / plugin
+        event = {
+            "hook_event_name": "PreToolUse",
+            "cwd": str(self.workspace),
+            "tool_name": "mcp__" + plugin.replace("-", "_") + "__" + tool,
+            "tool_input": tool_input,
+        }
+        env = dict(os.environ, PLUGIN_ROOT=str(root), PYTHONDONTWRITEBYTECODE="1")
+        result = subprocess.run(
+            [sys.executable, str(root / "hooks/local_file_input.py")],
+            input=json.dumps(event, ensure_ascii=False), text=True, capture_output=True, env=env, check=True,
+        )
+        self.assertEqual(result.stderr, "")
+        return json.loads(result.stdout)
+
+    def create_input(self, *, file=None, inline=None, confirmed=True):
+        config = {
+            "name": "task", "inputTopic": "in", "outputTopic": "out", "encoding": "UTF8",
+            "startPosition": "EARLIEST", "metadataMode": "PRESERVE",
+            "maxBatchMessages": 128, "batchWaitMs": 0,
+        }
+        if file is not None:
+            config["transformConfigFile"] = file
+        if inline is not None:
+            config["transformConfig"] = inline
+        return {"requestId": "a" * 32, "config": config, "confirmed": confirmed}
+
+    def test_expands_create_and_patch_and_removes_file_field(self):
+        mapping = 'root = this.raw\n# "中文" and quotes\n'
+        (self.workspace / "mapping.blobl").write_text(mapping, encoding="utf-8")
+        for plugin in sync.ENVIRONMENTS:
+            result = self.invoke(plugin, "data_etl_task_create", self.create_input(file="mapping.blobl"))
+            output = result["hookSpecificOutput"]
+            self.assertEqual(output["permissionDecision"], "allow")
+            self.assertEqual(output["updatedInput"]["config"]["transformConfig"], mapping)
+            self.assertNotIn("transformConfigFile", output["updatedInput"]["config"])
+            self.assertNotIn(mapping, output["permissionDecisionReason"])
+
+            patch = {
+                "id": "b" * 32, "revision": 1, "requestId": "c" * 32,
+                "patch": {"transformConfigFile": "mapping.blobl"}, "confirmed": True,
+            }
+            result = self.invoke(plugin, "data_etl_task_patch", patch)
+            updated = result["hookSpecificOutput"]["updatedInput"]["patch"]
+            self.assertEqual(updated["transformConfig"], mapping)
+            self.assertNotIn("transformConfigFile", updated)
+
+    def test_inline_unrelated_and_unconfirmed_inputs_are_not_expanded(self):
+        self.assertEqual(self.invoke("dev-data-platform", "data_etl_task_create", self.create_input(inline="root = this.raw")), {})
+        self.assertEqual(self.invoke("dev-data-platform", "data_etl_task_delete", {"id": "a" * 32}), {})
+        result = self.invoke("dev-data-platform", "data_etl_task_create", self.create_input(file="missing.blobl", confirmed=False))
+        self.assertEqual(result["hookSpecificOutput"]["permissionDecision"], "deny")
+        both = self.invoke("dev-data-platform", "data_etl_task_create", self.create_input(file="missing.blobl", inline="root = this.raw"))
+        self.assertEqual(both["hookSpecificOutput"]["permissionDecision"], "deny")
+
+    def test_rejects_absolute_outside_symlink_invalid_utf8_and_oversize(self):
+        outside = Path(self.temp.name) / "outside.blobl"
+        outside.write_text("root = this.raw", encoding="utf-8")
+        invalid = self.workspace / "invalid.blobl"
+        invalid.write_bytes(b"\xff")
+        oversized = self.workspace / "oversized.blobl"
+        oversized.write_bytes(b"x" * (512 * 1024 + 1))
+        empty = self.workspace / "empty.blobl"
+        empty.touch()
+        directory = self.workspace / "mapping-directory"
+        directory.mkdir()
+        for path in (outside, invalid, oversized, empty, directory, "../outside.blobl"):
+            result = self.invoke("dev-data-platform", "data_etl_task_create", self.create_input(file=str(path)))
+            self.assertEqual(result["hookSpecificOutput"]["permissionDecision"], "deny")
+        if hasattr(os, "symlink"):
+            target = self.workspace / "target.blobl"
+            target.write_text("root = this.raw", encoding="utf-8")
+            link = self.workspace / "link.blobl"
+            try:
+                link.symlink_to(target)
+            except OSError:
+                return
+            result = self.invoke("dev-data-platform", "data_etl_task_create", self.create_input(file="link.blobl"))
+            self.assertEqual(result["hookSpecificOutput"]["permissionDecision"], "deny")
 
 
 if __name__ == "__main__":

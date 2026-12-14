@@ -27,9 +27,23 @@ def hook_config(name: str) -> bytes:
     matcher = "^mcp__" + name.replace("-", "_") + "__(?:" + "|".join(commands) + ")$"
     for event in ("PreToolUse", "PostToolUse"):
         groups = config.get("hooks", {}).get(event, [])
-        if len(groups) != 1:
+        knowledge = [
+            group
+            for group in groups
+            if any("knowledge_review.py" in handler.get("command", "") or "knowledge_review.py" in handler.get("commandWindows", "") for handler in group.get("hooks", []))
+        ]
+        if len(knowledge) != 1:
             raise ValueError(f"expected one knowledge {event} hook group")
-        groups[0]["matcher"] = matcher
+        knowledge[0]["matcher"] = matcher
+        if event == "PreToolUse":
+            local_files = [
+                group
+                for group in groups
+                if any("local_file_input.py" in handler.get("command", "") or "local_file_input.py" in handler.get("commandWindows", "") for handler in group.get("hooks", []))
+            ]
+            if len(local_files) != 1:
+                raise ValueError("expected one local file PreToolUse hook group")
+            local_files[0]["matcher"] = "^mcp__" + name.replace("-", "_") + "__(?:data_etl_task_create|data_etl_task_patch)$"
     return (json.dumps(config, ensure_ascii=False, indent=2) + "\n").encode()
 
 

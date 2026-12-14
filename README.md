@@ -34,6 +34,8 @@ codex plugin add dev-data-platform@data-platform-private
 
 运行命令钩子需要 Python 3.9 或更新版本，并由宿主支持插件钩子。安装或更新插件后，应在 Codex 的 Hooks 页面审核并信任对应钩子；未启用、未信任、进程中断或宿主不支持时不保证执行。钩子不会扩大平台写入授权或线上访问范围。
 
+插件的 `PreToolUse` 钩子还支持数据 ETL 大映射文件：创建或更新任务时，可用 `transformConfigFile` 传当前工作区内相对路径，代替整段内联 `transformConfig`。两个字段必须二选一。钩子仅在操作已带 `confirmed:true` 时读取普通 UTF-8 文件，限制为 512 KiB，拒绝绝对路径、工作区越界和符号链接，并在 MCP 请求发送前把文件正文写入 `transformConfig`、删除文件字段。这样正文不会作为模型生成的工具参数进入模型上下文；但正文仍会经过本地 MCP 传输和网络发送到平台，不应将文件当作秘密载体。钩子未启用、未信任或文件无效时不会发送未展开文件参数，平台也会拒绝直接收到的 `transformConfigFile`。
+
 ## 维护与发布
 
 - `plugins/data-platform/`：共享技能、参考资料、环境图标及基础清单。
