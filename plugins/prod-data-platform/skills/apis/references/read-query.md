@@ -20,10 +20,12 @@
 
 FIXED_DATA定义只有`fixedData`，例如`{"fixedData":[{"value":"example"}]}`。不能同时混入SQL、连接、参数或缓存。
 
-SQL_QUERY的definitionJSON内容可从这个无表依赖例子开始：
+以下 `SQL_QUERY` 示例供普通查询使用，默认关闭原始行导入。若新建、迁移或改版后要用于定时导入，先按[导入来源配置与核对](import-source.md)确认原始列，并在 `definitionJSON` 内设 `"allowImportSource":true`。
 
 ```json
 {
+  "queryEnabled": true,
+  "allowImportSource": false,
   "connectionId": "<读取的连接ID>",
   "semanticRevision": 1,
   "namespace": {"database": "<实际可访问数据库>"},
@@ -64,6 +66,6 @@ MySQL、MariaDB 与 Doris 按 connection_types 声明的各自方言编写；MyS
 
 ## 使用范围与发布检查
 
-`data_api_development_context` 对启用的当前发布版本返回 `publishedUsage`。`final` 表示可查询完整业务结果，`write` 表示可执行写入。`sourceRows` 仅表示可以申请导入原始 SQL 行，实际使用仍须验证表、权限及字段。新发布的 `SQL_QUERY` 要用于导入时，在定义里显式设置 `"allowImportSource":true`，同时启用数据库查询。缺省关闭。旧发布版缺少该字段时保持原能力，重新发布新版本前核对导入依赖及原始敏感列。脚本、字典、合计与缓存不参与导入。
+`data_api_development_context` 对启用的当前发布版本返回 `publishedUsage`。`final` 表示可查询完整业务结果，`write` 表示可执行写入。`sourceRows` 仅表示可以申请导入原始 SQL 行，实际使用仍须验证表、权限及字段。需保持导入能力时，发布前核对 `candidate.sourceRows`，发布并启用后核对 `publishedUsage.sourceRows` 和同版本的来源契约。遇到查询正常但无法导入，按[发布版本排查](import-source.md)区分保存定义与实际发布快照。
 
 发布前调用 `report_api_impact`，核对候选能力 `candidate`、直接和间接消费者 `consumers`、父接口 `usage.parents` 及任务步骤 `usage.tasks`。`needsRebind` 表示发布后需更新对应任务绑定，`step` 从 1 开始。仅直接报表绑定检查兼容性。检查 `truncated`、`usage.truncated`、`usage.tasksAvailable`，缺失或截断时不能断言没有影响。

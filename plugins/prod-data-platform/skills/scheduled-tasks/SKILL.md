@@ -1,6 +1,6 @@
 ---
 name: prod-data-platform-scheduled-tasks
-description: 线上：在数据开发平台创建、调整、启停、删除和核对接口执行、工作空间脚本和查询接口定时导入任务，处理手动运行、历史回填与待核对记录。
+description: 线上：在数据开发平台创建、调整、启停、删除和核对接口执行、工作空间脚本和查询接口定时导入任务，排查接口能查却不能导入的问题，处理手动运行、历史回填与待核对记录。
 ---
 
 **当前环境：线上。** 只有用户对当前任务明确要求连接线上时才使用 `prod-data-platform` 对应的 MCP 工具，不混用测试服。环境不明确时先询问。只读授权不含写入。线上删除须先说明目标、影响和恢复限制，取得明确确认。
@@ -42,9 +42,14 @@ description: 线上：在数据开发平台创建、调整、启停、删除和�
 
 ## 数据接口定时导入
 
-平台定时导入可配置一个可选的导入前接口、一个或多个导入查询接口和一个可选的导入后接口。前后接口支持已启用、已发布的查询或写入接口；导入部分使用已发布的普通 `SQL_QUERY`，按配置顺序从源库流式读取并写入同一现有目标表。任何步骤失败或结果未知时停止，不执行后续步骤；前面已执行的接口和已提交批次不会回滚。来源和目标支持 Doris、MySQL、MariaDB、SQL Server 和 ClickHouse。来源须通过相应引擎的只读对象、实际字段元数据和安全类型校验；ClickHouse 要求已支持的本地表引擎，SQL Server 和 ClickHouse 来源不能包含无法安全核对的隐藏列或外部表。它不是 Doris 原生定时 INSERT Job，也不是 CDC：源表删除不会自动删除目标行，导入查询读取原始结果，不执行接口的脚本、字典、合计或缓存处理；前后接口按接口自身逻辑执行。需要 Doris 自己调度 INSERT 时使用 `prod-data-platform-doris-scheduled-jobs`；不为导入调用数据接口查询或预览以获取数据行。
+首个来源和 `additionalSources` 都须使用已启用、已发布且支持原始行导入的 `SQL_QUERY`。导入跳过脚本、字典、合计和缓存，可能读取最终结果隐藏的列。可选的前后接口支持已启用、已发布的查询或写入接口，按自身逻辑执行，无需为此开放原始行。
 
-1. 优先使用 `data_api_import_candidates_snapshot` 查询已启用、已发布且支持导入的来源：首次传 `keyword`、`pageSize`，续页沿用筛选，并将上页 `nextCursor` 放入请求的 `cursor`。`total` 为创建时快照，游标过期或版本冲突时重新查询；候选不等于执行授权，保存及运行仍会复核。`scheduled_task_source_contract` 按 `id` 读取每个导入接口的当前版本、参数声明及精确的 `parametersJSON`；前后接口用 `scheduled_task_hook_contract` 读取对应信息。使用 `connection_candidates` 或 `connection_list` 确认目标连接及运行代次，按连接类型使用 `sql_console_metadata` 查询数据库、Schema 和基础表，或使用 Doris 元数据工具检查 Doris 表模型；SQL Server 需分别选择原始 Schema 与表名。源 SQL 输出列名决定写入列，不能另填源连接、SQL 或列映射。每次新运行由平台固定各接口当时的当前发布版本，不能选择历史版本。
+- **新建、迁移或改版**时，先按[原始行导入条件](../apis/references/import-source.md)核对用途和原始列。获准后在接口的 `definitionJSON` 内设 `"queryEnabled":true` 和 `"allowImportSource":true`。新版本默认关闭导入，发布前用 `report_api_impact` 确认 `candidate.sourceRows=true`，发布并启用后核实 `publishedUsage.sourceRows=true`。
+- **接口能查却不在候选中**，或 `scheduled_task_source_contract` 返回 `data_api_capability_not_ready`、`data_api_unavailable` 时，用 `data_api_development_context` 检查当前版本和 `publishedUsage.sourceRows`。按[来源排查步骤](../apis/references/import-source.md)核实原因。不要凭预览、`final=true` 或通用错误码推断导入开关状态，也不要用查询结果代替导入。
+
+平台按顺序从源库流式读取并写入同一现有目标表。任何步骤失败或结果未知时停止，前面已执行的接口和已提交批次不会回滚。来源和目标支持 Doris、MySQL、MariaDB、SQL Server 和 ClickHouse。来源须通过相应引擎的只读对象、实际字段元数据和安全类型校验。ClickHouse 要求已支持的本地表引擎，SQL Server 和 ClickHouse 来源不能包含无法安全核对的隐藏列或外部表。源表删除不会自动删除目标行。需要 Doris 自己调度 INSERT 时使用 `prod-data-platform-doris-scheduled-jobs`。
+
+1. 需要查找来源时用 `data_api_import_candidates_snapshot`，首次传 `keyword`、`pageSize`，续页沿用筛选，并将上页 `nextCursor` 放入请求的 `cursor`。`total` 为创建时快照，游标过期或版本冲突时重新查询。已知接口 `id` 时可直接用 `scheduled_task_source_contract` 逐个读取来源的 `versionId`、参数声明及精确的 `parametersJSON`，前后接口用 `scheduled_task_hook_contract`。核对各步版本与预期一致，候选和契约均不授予执行权限。使用 `connection_candidates` 或 `connection_list` 确认目标连接及运行代次，按连接类型使用 `sql_console_metadata` 查询数据库、Schema 和基础表，或使用 Doris 元数据工具检查 Doris 表模型。SQL Server 需分别选择原始 Schema 与表名。源 SQL 输出列名决定写入列，不能另填源连接、SQL 或列映射。每次新运行由平台固定各接口当时的当前发布版本，不能选择历史版本。
 2. 确认源查询**实际输出**的列名与类型，并对照目标表结构；接口响应字段或样本值不能代替源列元数据。需要排查或准备新目标表时，可在授权范围内通过 `data_api_workbench_query` 执行与实际来源、参数一致的只读结构查询（适用时使用 MySQL `LIMIT 0`），读取 `resultText` 中 `columns[].databaseType`，并用所选连接的元数据工具查看目标结构。例如数值常量的实际类型可能是 `BIGINT`，不能只因值小就选 `INT`。动态模板须按实际参数核对，不要机械拼接 SQL。来源字段的可空性未知或可能为空时，目标非空字段在发送批次前逐行校验，实际出现空值则报错；此前已提交的批次不会回滚。MySQL、MariaDB、SQL Server 只追加，主键或唯一键冲突时报错；ClickHouse 按引擎语义追加，不能假定去重。Doris Duplicate Key 追加可能重复，Unique Key 可能覆盖已有行。分批失败时前面批次可能已写入。只配置需要的参数和可选五字段 Cron、时区；启用的无计划任务仅供手动运行，停用任务不受理新运行。前一自然日窗口使用任务时区的日历边界：`PREVIOUS_DAY_END` 是触发日零点，时间区间通常按 `>= start AND < end` 处理，避免把次日零点包含进去。动态时间来源只支持非数组的字符串、日期和日期时间参数；DATE 参数按日期格式输出。源数据迟到或历史变动需要业务单独处理。
 3. `scheduled_task_create` 传 `requestId`、`name`、第一个来源契约的当前 `versionId` 作为 `sourceVersionId`、`rule:{zone,cron?}`、`definition:{apiId,targetConnectionId,targetDatabase,targetSchema?,targetTable,params,runTimeoutSeconds?,timeoutSeconds?,before?,additionalSources?,after?}`（SQL Server 必填 `targetSchema`）、可选 `notifyMode` / `notifyChannelIds` 和 `confirmed:true`；`before`、`after` 和 `additionalSources` 中每项均为 `{apiId,versionId,params,timeoutSeconds?}`。`apiId` 和 `params` 属于第一个导入接口，`additionalSources` 按数组顺序追加，导入接口最多 32 个。更新使用 `scheduled_task_update_safe`，另传 `id`、最新 `revision`。各接口独立配置参数来源 `STATIC`、`SCHEDULED_AT`、`PREVIOUS_DAY_START` 或 `PREVIOUS_DAY_END`；固定值的 `valueJSON` 是精确 JSON 文本。保存切换当前配置，正在运行的版本保持不变；没有额外的任务发布操作。
 4. `scheduled_task_set_enabled` 传任务 `id`、`revision`、`requestId`、`enabled` 和确认。手动执行前重新读取各接口契约，`scheduled_task_run_now` 传任务 `id`、`revision`、`requestId`、确认及 `steps:[{versionId,paramsJSON}, ...]`，顺序严格对应可选前置、所有导入接口、可选后置；`paramsJSON` 是该接口的精确 JSON 对象文本，无参数传 `"{}"`。不能通过 JavaScript Number 转换大整数或高精度小数。新命令预先生成并记住 32 位小写十六进制随机 `requestId`，各种 ID 都作为字符串。正在运行或待核对时不创建新的运行；停用不会撤销已受理运行。

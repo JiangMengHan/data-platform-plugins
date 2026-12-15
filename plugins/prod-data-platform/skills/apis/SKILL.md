@@ -1,6 +1,6 @@
 ---
 name: prod-data-platform-apis
-description: 线上：在数据开发平台开发、保存、调试、发布或查询数据接口，执行写接口、评估下游影响、归档接口或管理目录。
+description: 线上：在数据开发平台开发、保存、调试、发布或查询数据接口，配置定时导入来源，执行写接口、评估下游影响、归档接口或管理目录。
 ---
 
 **当前环境：线上。** 只有用户对当前任务明确要求连接线上时才使用 `prod-data-platform` 对应的 MCP 工具，不混用测试服。环境不明确时先询问。只读授权不含写入。线上删除须先说明目标、影响和恢复限制，取得明确确认。
@@ -18,6 +18,7 @@ description: 线上：在数据开发平台开发、保存、调试、发布或�
 先按任务选择参考，不默认加载全部内容：
 
 - 工作台、固定JSON或SQL_QUERY的创建/保存/调试/发布/查询：[读取与查询定义](references/read-query.md)。
+- 要把 `SQL_QUERY` 用作定时导入来源，创建或保存前先核对[原始行导入条件](references/import-source.md)。获准导入原始列时在 `definitionJSON` 内显式设 `"allowImportSource":true`。预览成功只验证查询，无法验证导入。
 - 编写或审查 SQL_QUERY / SQL_EXECUTE 的 XML 模板时，先读取[动态 SQL 完整指南](references/dynamic-sql.md)：包含节点、表达式、全部模板函数、参数缺省与示例。不要按完整 MyBatis/OGNL 语法推断。
 - JOIN_QUERY/UNION_QUERY：[组合查询](references/composite.md)。
 - 加工、字典、汇总和RAW缓存：[结果处理](references/processing.md)。

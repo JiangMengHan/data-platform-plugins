@@ -67,6 +67,28 @@ class PluginEnvironmentTest(unittest.TestCase):
                         self.assertTrue(resolved.startswith("skills/"), resolved)
                         self.assertIn(resolved, generated)
 
+    def test_sql_query_examples_require_explicit_import_opt_in(self):
+        for plugin in sync.ENVIRONMENTS:
+            with self.subTest(plugin=plugin):
+                package = sync.generated_files(plugin)
+
+                def query_example(reference):
+                    doc = package[f"skills/apis/references/{reference}.md"].decode()
+                    for block in re.findall(r"```json\n(.*?)\n```", doc, re.DOTALL):
+                        example = json.loads(block)
+                        if isinstance(example, dict) and "allowImportSource" in example:
+                            return example
+                    self.fail(f"Missing import setting in {reference}")
+
+                query = query_example("read-query")
+                self.assertIn("sql", query)
+                self.assertIs(query["queryEnabled"], True)
+                self.assertIs(query["allowImportSource"], False)
+                opt_in = query_example("import-source")
+                self.assertEqual(set(opt_in), {"queryEnabled", "allowImportSource"})
+                self.assertIs(opt_in["queryEnabled"], True)
+                self.assertIs(opt_in["allowImportSource"], True)
+
     def test_each_skill_routes_to_planning(self):
         for plugin in sync.ENVIRONMENTS:
             generated = sync.generated_files(plugin)

@@ -1,6 +1,6 @@
 ---
 name: dev-data-platform-apis
-description: 测试服：在数据开发平台开发、保存、调试、发布或查询数据接口，执行写接口、评估下游影响、归档接口或管理目录。
+description: 测试服：在数据开发平台开发、保存、调试、发布或查询数据接口，配置定时导入来源，执行写接口、评估下游影响、归档接口或管理目录。
 ---
 
 **当前环境：测试服。** 只使用 `dev-data-platform` 对应的 MCP 工具，不混用线上插件。日常任务未指定环境时默认测试服。删除、覆盖等操作的环境不明确时先澄清，不能默认执行。
@@ -18,6 +18,7 @@ description: 测试服：在数据开发平台开发、保存、调试、发布�
 先按任务选择参考，不默认加载全部内容：
 
 - 工作台、固定JSON或SQL_QUERY的创建/保存/调试/发布/查询：[读取与查询定义](references/read-query.md)。
+- 要把 `SQL_QUERY` 用作定时导入来源，创建或保存前先核对[原始行导入条件](references/import-source.md)。获准导入原始列时在 `definitionJSON` 内显式设 `"allowImportSource":true`。预览成功只验证查询，无法验证导入。
 - 编写或审查 SQL_QUERY / SQL_EXECUTE 的 XML 模板时，先读取[动态 SQL 完整指南](references/dynamic-sql.md)：包含节点、表达式、全部模板函数、参数缺省与示例。不要按完整 MyBatis/OGNL 语法推断。
 - JOIN_QUERY/UNION_QUERY：[组合查询](references/composite.md)。
 - 加工、字典、汇总和RAW缓存：[结果处理](references/processing.md)。
