@@ -13,6 +13,8 @@ description: 通过数据开发平台管理主 Doris 的 Routine Load 作业，�
 
 先调用 `connection_primary_doris_get`，取返回的 `connectionId`、`connection.runtimeGeneration`、主设置 `revision` 和数据库范围；主连接未设置、不可用或用户无管理员权限时说明原因，不切换身份或绕过。使用 `doris_sql_query` 安全查询内部 Catalog 的数据库列表。
 
+Routine Load 的 SQL 字符串和反引号标识符不能含反斜杠。此限制只针对受审查的 SQL 文本，不限制 Kafka 消息或 Stream Load 文件中的数据。遇到 `invalid_input` 时按 [Doris SQL 字段原因码](../doris-tables/references/sql-workflow.md)核对。
+
 ### 暂停、恢复和停止
 
 用户说“停一下”时先区分暂时暂停与永久终止。确认中列出数据库、作业名和 ID、当前状态、已派发任务及下游影响。不能确认用户要永久终止时不执行 `STOP`。`confirmationName` 由工具校验作业名，不能代替用户对不可恢复后果的明确认可。
@@ -39,6 +41,8 @@ description: 通过数据开发平台管理主 Doris 的 Routine Load 作业，�
 Routine Load 的动态多表范围固定在所选内部数据库，但具体表由消息选择，平台不提供目标表级白名单。显式删除语义仍被安全审查拒绝。参考文档解释 Doris 本身的行为，具体参数仍由目标版本判定。
 
 ## Stream Load：客户端文件或数据流
+
+原样导入含换行、引号或反斜杠的字段时，优先评估 JSON 格式。对原始值做一次标准 JSON 序列化，文件里的 `\n` 表示实际换行，`\\n` 表示原文中的两个字符。不要先按 SQL 转义或把换行替换成空格。若从 SQL 写入改为导入，先核对原操作结果和目标连接，确认新方案后再提交。原结果未知时不得补写。
 
 1. 先核对主 Doris 的连接 ID、运行代次、主设置修订、数据库与目标表。与用户确认 CSV/JSON 格式、列映射、分隔符、质量阈值和导入影响；不要静默放宽过滤比例。调用 `doris_stream_load_begin`，传固定连接上下文、`database`、`table`、`format`、可选 `options` 和调用方生成并保存的 `idempotencyKey`，确认后传 `confirmed:true`。已知文件大小和 SHA-256 时传 `expectedBytes`、`expectedSha256`。同一用户与幂等键的目标、选项和声明必须一致；响应丢失时先用 `doris_stream_load_get` 按该键查原操作。创建成功只表示预留暂存，不表示 Doris 已导入。
 2. 只读取用户授权的客户端文件或流，不把客户端路径、服务器路径或 URL 当作平台文件来源。顺序读取实际字节，每片最多 **512 KiB 原始字节**，计算该片 SHA-256 小写十六进制，标准 base64 编码后调用 `doris_stream_load_append`，传 `operationId`、起始字节 `offset`、`dataBase64` 和 `sha256`。分片响应丢失时先调用 `doris_stream_load_get` 查看 `confirmedBytes`，再从已确认偏移继续；重复相同偏移、长度和摘要可返回原确认，不同内容或乱序会冲突。不要在聊天、工具结果或日志中展示文件内容、base64 或凭据。数据会经过 MCP 客户端和上下文；大量数据有协议开销。

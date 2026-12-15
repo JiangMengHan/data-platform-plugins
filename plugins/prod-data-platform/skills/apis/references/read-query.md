@@ -61,3 +61,9 @@ SQL来自真实表时先发现表/字段，用已确认的标识符，参数值�
 - 保存revision来自最新保存版本；接口启停、发布、改名等管理revision来自data_api_get。每次写后若返回类型不是管理资源，重读对应详情再继续。
 
 MySQL、MariaDB 与 Doris 按 connection_types 声明的各自方言编写；MySQL 协议兼容不表示所有 SQL 类型转换都通用。先用最小直接绑定验证，再添加引擎支持的转换。参数值不能进入标识符或 ${} 文本替换。
+
+## 使用范围与发布检查
+
+`data_api_development_context` 对启用的当前发布版本返回 `publishedUsage`。`final` 表示可查询完整业务结果，`write` 表示可执行写入。`sourceRows` 仅表示可以申请导入原始 SQL 行，实际使用仍须验证表、权限及字段。新发布的 `SQL_QUERY` 要用于导入时，在定义里显式设置 `"allowImportSource":true`，同时启用数据库查询。缺省关闭。旧发布版缺少该字段时保持原能力，重新发布新版本前核对导入依赖及原始敏感列。脚本、字典、合计与缓存不参与导入。
+
+发布前调用 `report_api_impact`，核对候选能力 `candidate`、直接和间接消费者 `consumers`、父接口 `usage.parents` 及任务步骤 `usage.tasks`。`needsRebind` 表示发布后需更新对应任务绑定，`step` 从 1 开始。仅直接报表绑定检查兼容性。检查 `truncated`、`usage.truncated`、`usage.tasksAvailable`，缺失或截断时不能断言没有影响。

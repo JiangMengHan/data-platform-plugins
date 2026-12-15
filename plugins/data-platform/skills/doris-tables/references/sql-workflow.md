@@ -2,6 +2,14 @@
 
 先用 `connection_primary_doris_get({})` 获取 `connection.id`、`connection.runtimeGeneration` 和 `revision`，或使用 `connection_get({"id":"..."})` 核对用户指定的非主 Doris。连接必须是启用、可用的 Doris；绑定主设置时每次提供当次观察到的 `primaryRevision`。
 
+**判断反斜杠与换行时，以工具参数经 JSON 解码后的 `sql` 文本为准。** JSON 中的 `"\n"` 解码为一个实际换行（LF），`"\\n"` 解码为反斜杠和字母 n 两个字符。前者本身不会触发这条规则，后者放入 SQL 字符串会被拒绝。双写反斜杠仍会被拒绝，`WHERE 1=0` 也要审查整条 SQL。
+
+当 `code=invalid_input` 时，查看 `fieldErrors` 中 `field=sql` 的 `code`。
+
+- `doris_sql_string_backslash` 表示平台在 SQL 字符串中发现反斜杠。向用户解释不同 SQL 模式可能对转义有不同解释。若要原样导入数据，可提议使用 [JSON Stream Load](../../doris-imports/SKILL.md)，不得静默改动原文或切换写入方式。
+- `doris_sql_identifier_backslash` 表示反引号标识符含反斜杠。核对实际库名、表名或字段名，不能通过改动数据内容解决。
+- 旧服务或其他校验失败可能没有字段原因码。通用 `invalid_input` 无法单独确认原因。写入效果以 `effect` 和原操作证据为准，结果未知时先核对，不能改用导入补写。
+
 查询示例：
 
 ```json

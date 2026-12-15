@@ -91,7 +91,7 @@ FROM KAFKA ("kafka_broker_list" = "broker:9092", "kafka_topic" = "score_events",
 | `num_as_string` | JSON 数值解析成字符串以降低大数/精确小数解析阶段的损失，官方 JSON 文档默认 false；最终仍需目标类型及范围能表示。见 [JSON 格式](https://doris.apache.org/docs/4.x/data-operate/import/file-format/json/)。 |
 | `fuzzy_parse` | JSON 按既定字段布局快速解析，官方 JSON 文档的默认值为 false，启用需数据各行字段顺序一致；**官方文档冲突**：JSON 支持矩阵标为 Routine Load 不支持，ALTER 参考又列为可修改。未经目标版本实验不要推荐或承诺。 |
 | `read_json_by_line` | 官方 JSON 格式矩阵称 Routine Load 内部固定逐行、不可配置；另一篇转换示例却出现该属性。不要照搬示例推断可配置，按版本和真实结果判定。 |
-| `enclose`、`escape`、`trim_double_quotes` | CSV 单字节包围符和转义符、去除外层双引号；官方 CREATE 说明双引号包围时需配合 `trim_double_quotes`。平台 SQL 守卫拒绝有歧义的反斜杠字面量；`trim_double_quotes` 目前不在非敏感白名单，不应改用绕过路径。 |
+| `enclose`、`escape`、`trim_double_quotes` | CSV 单字节包围符和转义符、去除外层双引号。官方 CREATE 说明双引号包围时需配合 `trim_double_quotes`。平台拒绝 SQL 字符串中的任何反斜杠。`trim_double_quotes` 目前不在非敏感白名单，不应改用绕过路径。 |
 | `send_batch_parallelism` | 导入批次的发送并行度，实际受 BE `max_send_batch_parallelism_per_job` 上限约束。 |
 | `load_to_single_tablet` | 默认 false；每个目标分区仅选单 tablet 写入，官方限定随机分桶 OLAP 表；不是普通 HASH 分桶表的通用优化。 |
 | `partial_columns` | 默认 false；Unique Key Merge-on-Write 表的固定列部分更新，动态多表不支持。 |

@@ -1,6 +1,6 @@
 ---
 name: prod-data-platform-doris-tables
-description: 线上：通过数据开发平台设计、创建和修改 Apache Doris 库表，管理 JDBC Catalog，查询表结构、DDL、数据模型、分区、分桶和常用属性。
+description: 线上：通过数据开发平台设计、创建和修改 Apache Doris 库表，管理 JDBC Catalog，查询表结构、DDL、数据模型、分区、分桶和常用属性，排查 Doris SQL 审查拒绝。
 ---
 
 **当前环境：线上。** 只有用户对当前任务明确要求连接线上时才使用 `prod-data-platform` 对应的 MCP 工具，不混用测试服。环境不明确时先询问。只读授权不含写入。线上删除须先说明目标、影响和恢复限制，取得明确确认。
@@ -14,6 +14,10 @@ description: 线上：通过数据开发平台设计、创建和修改 Apache Do
 涉及数据库、表或字段的业务含义时，按[业务知识工作流](../knowledge/SKILL.md)优先检索，并按该技能主动记录符合条件的长期业务逻辑。
 
 使用完整 Doris SQL。先确定实际连接、数据库、现有结构和业务需求，再设计 SQL、向用户展示完整文本并取得确认，调用 `doris_sql_execute`；查询用 `doris_sql_query`。没有按字段建表的参数接口，也没有 SQL 生成接口。管理员权限和数据库权限分别生效；禁止自行切换身份绕过 403。
+
+生成 SQL 前先检查实际文本。`doris_sql_query` 和 `doris_sql_execute` 拒绝字符串及反引号标识符中的任何反斜杠，包括字面量 `\n` 和双写的反斜杠。这是平台为避免 SQL 模式差异设置的限制。遇到拒绝时按[字段原因码与转义说明](references/sql-workflow.md)核对，不能仅凭审查失败判断平台故障或 Doris 不支持换行。
+
+原样写入含换行、引号或反斜杠的业务文本时，优先评估 [JSON Stream Load](../doris-imports/SKILL.md)。保留原值，变更写入方式须确认目标、映射和影响。不要删改字符、改用 SQL 工作台绕过审查或自动重发。
 
 ## 分区与分桶选择
 

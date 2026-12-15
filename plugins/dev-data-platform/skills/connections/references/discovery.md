@@ -24,7 +24,7 @@
 
 连接池达到上限时，请求可能等待至本次操作超时；stop_unknown 是原生读取停止状态未知，不再占据独立并发名额。按需用 native_read_leases 核对真实租约，不因池等待或 connection_busy 就推断未知租约是原因；不要盲目重放写入或重建连接。
 
-`connection_get` 的可选 `poolRuntime` 是当前 API 进程的共享池瞬时观测，不包括 Worker 等其他进程及临时连接。`pools` 为空只表示本进程没有可观察的共享池，字段缺失也不能当作零。`purpose` 中的 metadata 表示元数据及短操作，query 表示查询及较长操作，并非严格按业务类型隔离；write 表示写入池并按库汇总，另有 doris 和 other。`open`、`idle` 是连接数，非 Doris 的 `inUse` 是池中使用数；Doris 的 `open` 包含建连和关闭中，`ordinary` 是普通操作占用或建立中，不能当作活跃 SQL 数。非 Doris 的独立工作台会话不计入，Doris 工作台复用共享池时计入。
+`connection_get` 的 `poolRuntime.pools` 为当前 API 进程的共享池瞬时观测，`waiting` 是跨池等待数。可选 `poolRuntime.worker` 单列任务 Worker 心跳采样，核对 `observedAt`、`open`、`idle`、`inUse`、`waiting`。缺少采样不代表该连接空闲。独立临时连接不计入。`pools` 为空只表示本进程没有可观察的共享池，字段缺失也不能当作零。`purpose` 中的 metadata 表示元数据及短操作，query 表示查询及较长操作，并非严格按业务类型隔离；write 表示写入池并按库汇总，另有 doris 和 other。`open`、`idle` 是连接数，非 Doris 的 `inUse` 是池中使用数；Doris 的 `open` 包含建连和关闭中，`ordinary` 是普通操作占用或建立中，不能当作活跃 SQL 数。非 Doris 的独立工作台会话不计入，Doris 工作台复用共享池时计入。
 
 `waitCount` 和 `waitDurationMillis` 是可观察池生命周期的累计十进制字符串；时长仅包含已结束的等待，池回收可能使累计值减少，进程重启会重置。Doris 的等待事件包括等待额度或 FE 探测，一次请求可能产生多个事件；`waiters` 是当前等待事件数。指标不代表数据库全局连接或实时可达状态。
 

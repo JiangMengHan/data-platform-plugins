@@ -7,6 +7,7 @@
 | 支持可选 `attemptId` 的命令，如知识删除、部分创建、复制、缓存变更和数据导出创建 | `operation_attempt_get` 传原 `tool`、原 `attemptId` 和已知的结果 `resourceId`。复制目标未知时省略，不填源 ID。 |
 | 工作空间、草稿节点、发布或恢复 | `workspace_request_get` 传原动作和 `requestId`。变量用 `workspace_variable_request_get`，运行、停止及运行文件删除用 `workspace_run_request_get`，后两者另需原 `workspaceId`。 |
 | 定时任务、ETL、主机管理 | 分别用 `scheduled_task_request_get`（原完整动作和 `requestId`）、`data_etl_request_get` 或 `host_command_get`（原 `requestId`）。核对返回目标、动作和关联运行。 |
+| 接口执行任务 | 用 `scheduled_task_run_get`、`scheduled_task_api_steps` 查看后台运行及步骤，获准后用 `scheduled_task_run_reconcile` 核对原事实。人工解除阻塞的原动作是 `scheduled_task.api_acknowledge`。已成功步骤可能生效，不自动重放。 |
 | SQL 工作台执行、写接口、面板写绑定 | 按原 `attemptId` 分别查 `sql_console_attempt_get`、`data_api_sql_attempt_get`、`report_panel_attempt`，带齐原连接、接口或面板版本及绑定。 |
 | Doris SQL、Routine Load 控制作业、定时 Job | 用原连接及 `attemptId` 分别查 `doris_sql_attempt_get`、`doris_routine_load_attempt_get`、`doris_scheduled_job_attempt_get`。定时 Job 另传完整审计动作。有操作编号时可查 `doris_operation_get`。 |
 | Stream Load、报表导出登记 | 按各自协议查 `doris_stream_load_get` 或 `report_export_evidence`。预留上传不表示导入，登记导出不表示文件已保存。 |

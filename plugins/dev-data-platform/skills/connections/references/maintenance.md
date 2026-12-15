@@ -37,3 +37,5 @@ context 只含上述字段、可选 identifier、groupId、`sessionParameters` �
 主Doris仅在用户明确要求时修改；它只是默认选择，不改变已有接口的固定绑定。保留凭据撤销前，通过 `connection_credential_versions` 按连接 ID 和游标分页核对真实 `versionId`、当前版本标志及读取、Doris SQL、Stream Load、定时导入的保留占用；`importPins:null` 表示该类占用不可观察，不能当作零。撤销当前凭据会使连接不可用，撤销被占用的保留凭据可能阻碍原操作核对；现有撤销动作不会因占用自动拒绝，须先向用户说明影响并明确确认。占用和版本列表是当时观察，不代表锁定后不会变化。
 
 连接依赖可用 `connection_dependencies` 的 page/pageSize 分页；正在核对原生读取占用时优先用 `native_read_leases_page`，按 `nextCursor` 逐页读取本人管理员可见事实。结果为非快照的实时观察，不以空页、超时或租约未列出推断外部读取已停止。需要主动核对时，按具体任务授权调用 `native_read_lease_reconcile`，传原连接 `id`、从列表取得的字符串 `leaseId` 和该租约最新 `revision`；只有充分停止证据才会记为 stopped，证据不足继续保持未知。
+
+`connectTimeoutMillis` 限制建连。`queryTimeoutMillis` 限制交互查询，普通受控查询还要取本次操作剩余时间中更小的值。后台流式读取及写入使用独立长时限。`maxOpen` 按进程、连接合计，拆分的普通池与长时池共享额度。同一连接同时读写导入需至少两个名额。数据库原生设置仍可能更早终止操作。
