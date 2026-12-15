@@ -28,6 +28,8 @@
 {"connectionId":"<connectionId>","attemptId":"<新生成并保存的32位小写十六进制编号>","expectedRuntimeGeneration":2,"primaryRevision":3,"namespace":{"catalog":"internal","database":"analytics"},"sql":"CREATE TABLE `analytics`.`events` (`id` BIGINT NOT NULL) DUPLICATE KEY (`id`) DISTRIBUTED BY HASH (`id`) BUCKETS AUTO","confirmed":true}
 ```
 
+收到 `effect=not_applied` 时，按 `code` 和 `message` 直接说明失败原因。例如账号权限不足应核对数据库授权。已确认失败的命令无需待核对，不自动重发。原响应丢失或 `effect=unknown` 时才按原编号核对。失败或拒绝的审计回执可能附带脱敏原因。Doris 通用错误码不能单独证明语句未生效。
+
 SQL 每次一条；不能只凭首词判断安全。服务端审查实际执行文本及目标并核对授权；多语句、无法识别的目标、变动的 SQL 模式、`DROP`/`DELETE`/`TRUNCATE`、含删除子句和未能审查的 JDBC 透传会被拒绝。写入时引用的来源目前需要能核验为连接范围内的基础表，外部表函数及无法验证的视图来源会被拒绝。完整 SQL 入口按已验证语法开放，遇拒绝时报告服务限制；不要伪装删除或改用其他路径。
 
 只读不等于结果一定安全：原始 `SHOW CREATE CATALOG`、`SHOW CREATE ROUTINE LOAD`、任意 `SHOW PROC`、`SHOW LOAD WARNINGS ON URL`、未知变量和未知自定义函数仍不可通过该入口直接读取。部分合法但尚未完成对象范围、结果敏感性或异步状态核验的语法也可能拒绝；说明具体限制，不将其全部归因于 Doris 不支持。查询正在运行的 Doris 查询或历史审计使用相应诊断工具，Routine Load 结构化信息使用导入工具。

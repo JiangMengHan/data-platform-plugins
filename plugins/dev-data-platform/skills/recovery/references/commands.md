@@ -18,6 +18,8 @@
 
 ## 写入结果检查
 
-SQL 写入超时、断连或返回 `effect=unknown` 时，数据库可能已经执行。使用 `data_api_sql_attempt_get` 传原接口 `id` 和调用前保存的 `attemptId` 查询本人审计证据；Doris 直接 SQL 使用 `doris_sql_attempt_get` 传原 `connectionId` 和 `attemptId`。缺少记录或有多条匹配均保持未知，再根据授权检查目标数据库事实；平台不自动重试，编号不是幂等键。取消等待不撤回已发送 SQL。
+工作台、Doris SQL、数据接口与面板写入收到 `effect=not_applied` 时，直接反馈当前命令失败及其 `code`、`message`，不需要再查证或重提。数据库授权不足应检查所用数据库账号，不能更换平台身份绕过。若已按原编号查询，`failed`、`denied` 可附带经过脱敏的具体失败原因，旧版回执和部分记录只有状态与操作编号。当前命令未生效不能用来推断之前的命令或批次已回滚。
+
+SQL 写入返回 `effect=unknown`、响应丢失或超时断连而没有确定回执时，数据库可能已经执行。使用 `data_api_sql_attempt_get` 传原接口 `id` 和调用前保存的 `attemptId` 查询本人审计证据；Doris 直接 SQL 使用 `doris_sql_attempt_get` 传原 `connectionId` 和 `attemptId`。缺少记录或有多条匹配均保持未知，再根据授权检查目标数据库事实；平台不自动重试，编号不是幂等键。取消等待不撤回已发送 SQL。
 
 执行成功但后续刷新失败时，单独报告刷新错误，不要再次发送写入。可用的 `operationId` 用于查阅操作日志，但不能替代数据库结果检查。

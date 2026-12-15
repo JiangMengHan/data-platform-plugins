@@ -18,6 +18,10 @@ SQL Server 还支持 `kind:schemas`，提供 `database`、`page` 分页读取包
 
 返回的 `resultText` 是精确 JSON 文本，`sets` 各自包含 `columns` 与 `rows`；多结果集独立显示，数字按精确文本处理。`affectedRowsAvailable:false` 表示驱动未提供可信影响行数；空结果集不等于影响行数为零。结果受行数、字段、字节与时间预算约束；超限或断连后的执行结果可能未知，不能视为未执行。
 
-若返回超时、连接异常或结果未知，使用 `sql_console_attempt_get` 按相同 `connectionId` 和原 `attemptId` 核对。缺失或 `unknown` 仍是未知，不能自动重试或把不存在的记录当作未执行。审计 `succeeded` 证明数据库确认了该语句，不证明任何事务已提交；独立会话关闭可能使未提交事务回滚，不能假定回滚已确认。
+**先看本次回执的 `effect`。** `isError:true` 且 `effect=not_applied` 表示已确认本次操作未生效。直接向用户说明具体失败原因和修正办法，保留操作编号，不再发起待核对流程。例如 `database_access_denied` 应检查数据库账号对目标表的权限，`database_column_exists` 应核对字段，`database_sql_syntax` 应检查方言和语法。不要因此退出平台登录或自动重试。只读查询 `phase=failed` 时优先使用 `errorMessage` 及 `errorCode`。旧服务可能只返回错误码。
+
+五类数据库均按已识别的数据库错误和执行阶段判断。Doris 对不同失败可能返回相同的通用错误。工作台会对可识别的单条加列语句在发送前检查当前账号的授权和已有字段，检查不完整时仍由数据库判断。不要从通用错误推断权限、成功或未执行。存储过程、多语句、已开始返回结果的操作或多步写入可能已经部分生效。
+
+若原响应丢失、返回 `effect=unknown` 或超时断连后缺乏确定回执，使用 `sql_console_attempt_get` 按相同 `connectionId` 和原 `attemptId` 核对。`failed` 和 `denied` 都是明确的未成功状态，有 `code`、`message` 时直接反馈。缺失或 `unknown` 仍是未知，不能自动重试或把不存在的记录当作未执行。审计 `succeeded` 证明数据库确认了该语句，不证明任何事务已提交；独立会话关闭可能使未提交事务回滚，不能假定回滚已确认。
 
 已有 `data_api_workbench_query` 是受限只读工作台，适合无需任意 SQL 的单条查询；`doris_sql_query`、`doris_sql_execute` 仍保留各自的守卫、敏感输入和审计恢复契约。不要把新工作台作为绕过凭据保护的方式。
