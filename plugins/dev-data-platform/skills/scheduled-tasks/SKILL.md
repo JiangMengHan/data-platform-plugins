@@ -1,6 +1,6 @@
 ---
 name: dev-data-platform-scheduled-tasks
-description: 测试服：在数据开发平台创建、调整、启停、删除和核对接口执行、工作空间脚本和查询接口定时导入任务，排查接口能查却不能导入的问题，处理手动运行、历史回填与待核对记录。
+description: 测试服：在数据开发平台安排普通数据同步、同库搬数或汇总、复杂脚本任务。选择任务类型，核对来源列、Doris 顺序列和写入影响，创建、启停、改版或删除任务，排查失败和回填结果。
 ---
 
 **当前环境：测试服。** 只使用 `dev-data-platform` 对应的 MCP 工具，不混用线上插件。日常任务未指定环境时默认测试服。删除、覆盖等操作的环境不明确时先澄清，不能默认执行。
@@ -13,15 +13,32 @@ description: 测试服：在数据开发平台创建、调整、启停、删除�
 
 涉及业务数据或资源用途时，按[业务知识工作流](../knowledge/SKILL.md)优先检索，并按该技能主动记录符合条件的长期业务逻辑。
 
+## 选择执行方式
+
+新建时按[定时任务选型](../development-standards/SKILL.md#定时任务选型)选择。普通同步优先定时导入，同库搬数和汇总优先 SQL 接口执行，原生能力无法处理的复杂业务或跨系统交互再用工作空间脚本。不要为处理一次失败自动切换执行方式。
+
 先通过宿主发现 `scheduled_task_types` 和本次操作对应的 `scheduled_task_*` 工具，并以实际工具 schema 为准。接口执行、工作空间脚本与数据导入使用不同的创建、更新和运行工具，共享任务启停及运行记录。若缺少相应工具，按连接排查流程核对服务端及插件版本。
 
 `scheduled_task_worker_status({})` 由管理员只读查询 Worker 的心跳、状态、各能力就绪情况和已登记活动运行数。`starting` / `draining` / `stopped` 可能暂时不受理新运行；结合 `online`、`heartbeatAt` 和对应运行记录判断，旧心跳不证明旧进程已停止，也不证明任务完成。多个导入运行共享有界的批次写入限额，额度被占用时等待，等待受运行上下文约束；已发送或结果未知的批次不自动重发。请求结果未知先按原请求 ID 核对，不盲目重发。
 
 运行通知默认关闭。只有用户在创建或更新时明确要求，才传 `notifyMode`（`SUCCESS` / `FAILURE` / `ALWAYS`）和 `notifyChannelIds`；`FAILURE` 包含待核对，主动取消不通知。渠道先用 `notification_channel_list` 读取并确认启用；更新时使用 `scheduled_task_api_update_safe`、`scheduled_task_update_safe` 或 `scheduled_task_workspace_update_safe`：同时省略通知模式和渠道时保留当前配置，明确传 `notifyMode: NONE` 才关闭。通知渠道与投递核对见 `dev-data-platform-notifications`。
 
+### 任务名称
+
+数据导入、接口执行和工作空间脚本三类任务的 `name` 均使用简洁易识别的中文，尽量控制在 10 个字以内。用业务对象加动作，如“游戏订单导入”“每日充值汇总”“短信账号同步”。不要直接复制英文表名、接口编码或脚本文件名。多项目重名时用中文简称区分。编辑已有任务时，用户未要求改名就保留原名。
+
+## 先报告运行结论
+
+- 首先报告实际运行状态。`succeeded` 报告成功，`failed` 说明失败步骤、可公开的 `errorMessage` 或 `errorCode`、已生效范围与处理办法。`canceled` 表示已取消，之前的提交仍可能生效。`pending`、`running` 分别报告排队中、运行中。触发受理只说明进入队列。
+- 有运行 ID 就查 `scheduled_task_run_get`。查导入详情时，`scheduled_task_import_evidence` 的 `runPhase` 也可提供本次观察的状态。缺失或观测不一致时查原运行。刷新失败单独说明，不覆盖已确认的结论。明确失败无需人工确认。
+- 来源完整、`sourceRows="0"`、`batchCounts.total=0`、`writeEffect=not_sent` 且运行成功时，报告“成功，来源 0 行，无需写入”。不要从空页或缺失记录推断 0 行，不扩大窗口补跑。前置和后置接口的影响单独看步骤。
+- `batchCounts` 汇总全部目标批次，`committed` 包含已可见批次，`visible` 是已可见的数量。Doris 报告可见性、接收行数 `loadedRows`、过滤行数 `filteredRows` 和未选中行数 `unselectedRows`。明细分页时核实所有批次和计数齐全再求和，缺失不补零。旧版本和重复键可能计入接收行数，实际变更键数需另行对账。其他目标按驱动回执报告已提交批次和已知影响行数。
+- `writeEffect` 只描述目标批次。`not_sent` 未发送，`aborted` 均未提交，`committed_before_stop` 停止前已有提交，`pending_visibility` 已提交待可见，`unknown` 有批次回执未确认，`unconfirmed` 暂无完整结论。旧服务缺少字段时只报告已有证据。历史 `data_import_before_write_failed` 只能证明未发送目标批次，不能据此断定表配置有误。
+- 提交回执缺失按原动作与请求编号查 `scheduled_task_request_get`。结果未知先查原记录，有新证据并获准时才登记核对。告知缺少的证据，不自动重发、重跑或解除阻塞。
+
 ## 接口执行
 
-`API_EXECUTE` 按配置顺序执行 1～32 个已发布且启用的 `SQL_EXECUTE` 接口。单条 `INSERT INTO … SELECT …` 可在接口指定的同一个库内搬数，平台不拉取数据行。各步骤可以使用不同接口或重复使用同一接口，独立写入，不共享会话、结果集或事务。查询接口向指定表流式导入走下方数据导入流程。需要 Doris 自行调度时使用 Doris 定时作业技能。
+同库搬数或汇总能在执行库内完成时，优先选 `API_EXECUTE`。按配置顺序执行 1～32 个已发布且启用的 `SQL_EXECUTE` 接口。单条 `INSERT INTO … SELECT …` 可在接口指定的同一个库内搬数，平台不拉取数据行。各步骤可以使用不同接口或重复使用同一接口，独立写入，不共享会话、结果集或事务。查询接口向指定表流式导入走下方数据导入流程。需要 Doris 自行调度时使用 Doris 定时作业技能。
 
 1. 先核对 `scheduled_task_types` 和 `scheduled_task_worker_status` 的 `apiExecuteReady`。使用 `data_api_list` 指定 `apiType: SQL_EXECUTE`、`enabled: true`、`publishedOnly: true`、`archived: false`，再用 `scheduled_task_api_contracts` 按顺序传 `apiIds`（1～32 个，可重复）读取名称、版本、语句类型、连接、库和精确的 `parametersJSON`。仅契约不能证明实际写入范围。先核对发布 SQL、必填过滤、日期边界、重复执行影响和上下游可见性。删除、覆盖或批量更改遵循[变更确认规则](../task-planning/references/destructive-changes.md)。
 2. 创建用 `scheduled_task_api_create` 传新 `requestId`、`name`、`rule:{zone,cron?}`、`definition:{runTimeoutSeconds?,steps:[{apiId,versionId,params,timeoutSeconds?}]}` 及 `confirmed:true`。参数来源为 `STATIC`（带精确的 `valueJSON`）、`SCHEDULED_AT`、`PREVIOUS_DAY_START`、`PREVIOUS_DAY_END`，日期按任务时区与本次计划时刻计算。未配置参数用空对象。每步默认 1800 秒，可设 1～1800 秒，整次从 Worker 开始运行计时。新建或重新保存后，任一步的发布版本变化都会在执行前阻止整次受理。
@@ -31,7 +48,7 @@ description: 测试服：在数据开发平台创建、调整、启停、删除�
 
 ## 工作空间脚本任务
 
-先按 `dev-data-platform-workspaces` 的约定准备入口文件并发布空间版本，使用 `workspace_context` 指定 `versionId` 核对该版本中的入口及绑定环境；`workspace_versions` 可列出版本。项目内任意 Python `.py` 或 Node `.js` / `.mjs` / `.cjs` 文件可作为入口，平台直接启动解释器，不执行任意 Shell。空间和任务发布只固定代码及环境声明，不安装依赖。
+确定需要 `WORKSPACE_SCRIPT` 后，按[工作空间](../workspaces/SKILL.md)的约定准备入口文件并发布空间版本，使用 `workspace_context` 指定 `versionId` 核对该版本中的入口及绑定环境；`workspace_versions` 可列出版本。项目内任意 Python `.py` 或 Node `.js` / `.mjs` / `.cjs` 文件可作为入口，平台直接启动解释器，不执行任意 Shell。空间和任务发布只固定代码及环境声明，不安装依赖。
 
 同一工作空间的同一路径在手动运行和不同定时任务之间互斥；已有待执行、运行中或待核对任务时，新的手动触发直接拒绝，定时到点记录跳过。入口待核对时先处理原运行，不重放。升级前已受理的重复运行在领取时发现冲突会明确失败，不执行脚本。
 
@@ -42,20 +59,29 @@ description: 测试服：在数据开发平台创建、调整、启停、删除�
 
 ## 数据接口定时导入
 
-首个来源和 `additionalSources` 都须使用已启用、已发布且支持原始行导入的 `SQL_QUERY`。导入跳过脚本、字典、合计和缓存，可能读取最终结果隐藏的列。可选的前后接口支持已启用、已发布的查询或写入接口，按自身逻辑执行，无需为此开放原始行。
+`DATA_IMPORT` 从已发布、已启用且允许原始行导入的 `SQL_QUERY` 顺序读取数据，写入同一张已有表。前后接口按自身逻辑执行。来源、目标支持 Doris、MySQL、MariaDB、SQL Server 和 ClickHouse，具体对象和类型受连接及引擎限制。
 
-- **新建、迁移或改版**时，先按[原始行导入条件](../apis/references/import-source.md)核对用途和原始列。获准后在接口的 `definitionJSON` 内设 `"queryEnabled":true` 和 `"allowImportSource":true`。新版本默认关闭导入，发布前用 `report_api_impact` 确认 `candidate.sourceRows=true`，发布并启用后核实 `publishedUsage.sourceRows=true`。
-- **接口能查却不在候选中**，或 `scheduled_task_source_contract` 返回 `data_api_capability_not_ready`、`data_api_unavailable` 时，用 `data_api_development_context` 检查当前版本和 `publishedUsage.sourceRows`。按[来源排查步骤](../apis/references/import-source.md)核实原因。不要凭预览、`final=true` 或通用错误码推断导入开关状态，也不要用查询结果代替导入。
+### 创建或改版前
 
-平台按顺序从源库流式读取并写入同一现有目标表。任何步骤失败或结果未知时停止，前面已执行的接口和已提交批次不会回滚。来源和目标支持 Doris、MySQL、MariaDB、SQL Server 和 ClickHouse。来源须通过相应引擎的只读对象、实际字段元数据和安全类型校验。ClickHouse 要求已支持的本地表引擎，SQL Server 和 ClickHouse 来源不能包含无法安全核对的隐藏列或外部表。源表删除不会自动删除目标行。需要 Doris 自己调度 INSERT 时使用 `dev-data-platform-doris-scheduled-jobs`。
+1. 已知来源时用 `scheduled_task_source_contract` 传接口 `id`，核对当前 `versionId` 和精确 `parametersJSON`。前后接口用 `scheduled_task_hook_contract`。查找候选时用 `data_api_import_candidates_snapshot`，首次传 `keyword`、`pageSize`，续页保持筛选并传上页 `nextCursor` 至 `cursor`。`total` 取自快照创建时，游标失效或版本冲突需重新查询。
+2. 按[原始行导入条件](../apis/references/import-source.md)核实每个来源。导入跳过响应脚本、字典、合计和缓存，可能包含最终结果中隐藏的字段。新建或改版接口时，获准后在 `definitionJSON` 内显式开启 `queryEnabled` 和 `allowImportSource`。发布前通过 `report_api_impact` 核对 `candidate.sourceRows`，发布并启用后确认 `publishedUsage.sourceRows`。若接口能查但无法导入，先用 `data_api_development_context` 区分版本、启用状态与导入权限。
+3. 按[导入兼容性检查](references/import-checks.md)逐个比对原始列和目标表。调用 `scheduled_task_import_target_check` 时，若工具支持且已取得原始列名，一并传 `sourceColumnNames`。`sourceColumnCheck.matches=false` 时先处理差异。Doris 表另核对 `keyColumns`、`sequenceColumn` 和 `sequenceType`。无法判断类型或精度时明确说明，不能仅靠列名匹配宣称可运行。
+4. 核实业务窗口、时区、重复执行影响及授权范围。五字段 Cron 留空表示仅手动。前一自然日按任务时区取 `PREVIOUS_DAY_START` 至 `PREVIOUS_DAY_END`，结束值为触发日零点，通常按 `>= start AND < end` 查询。动态时间来源只用于非数组的字符串、日期或日期时间参数，DATE 按日期格式输出。迟到数据与历史变化需另定处理方式。
 
-1. 需要查找来源时用 `data_api_import_candidates_snapshot`，首次传 `keyword`、`pageSize`，续页沿用筛选，并将上页 `nextCursor` 放入请求的 `cursor`。`total` 为创建时快照，游标过期或版本冲突时重新查询。已知接口 `id` 时可直接用 `scheduled_task_source_contract` 逐个读取来源的 `versionId`、参数声明及精确的 `parametersJSON`，前后接口用 `scheduled_task_hook_contract`。核对各步版本与预期一致，候选和契约均不授予执行权限。使用 `connection_candidates` 或 `connection_list` 确认目标连接及运行代次，按连接类型使用 `sql_console_metadata` 查询数据库、Schema 和基础表，或使用 Doris 元数据工具检查 Doris 表模型。SQL Server 需分别选择原始 Schema 与表名。源 SQL 输出列名决定写入列，不能另填源连接、SQL 或列映射。每次新运行由平台固定各接口当时的当前发布版本，不能选择历史版本。
-2. 确认源查询**实际输出**的列名与类型，并对照目标表结构；接口响应字段或样本值不能代替源列元数据。需要排查或准备新目标表时，可在授权范围内通过 `data_api_workbench_query` 执行与实际来源、参数一致的只读结构查询（适用时使用 MySQL `LIMIT 0`），读取 `resultText` 中 `columns[].databaseType`，并用所选连接的元数据工具查看目标结构。例如数值常量的实际类型可能是 `BIGINT`，不能只因值小就选 `INT`。动态模板须按实际参数核对，不要机械拼接 SQL。来源字段的可空性未知或可能为空时，目标非空字段在发送批次前逐行校验，实际出现空值则报错；此前已提交的批次不会回滚。MySQL、MariaDB、SQL Server 只追加，主键或唯一键冲突时报错；ClickHouse 按引擎语义追加，不能假定去重。Doris Duplicate Key 追加可能重复，Unique Key 可能覆盖已有行。分批失败时前面批次可能已写入。只配置需要的参数和可选五字段 Cron、时区；启用的无计划任务仅供手动运行，停用任务不受理新运行。前一自然日窗口使用任务时区的日历边界：`PREVIOUS_DAY_END` 是触发日零点，时间区间通常按 `>= start AND < end` 处理，避免把次日零点包含进去。动态时间来源只支持非数组的字符串、日期和日期时间参数；DATE 参数按日期格式输出。源数据迟到或历史变动需要业务单独处理。
-3. `scheduled_task_create` 传 `requestId`、`name`、第一个来源契约的当前 `versionId` 作为 `sourceVersionId`、`rule:{zone,cron?}`、`definition:{apiId,targetConnectionId,targetDatabase,targetSchema?,targetTable,params,runTimeoutSeconds?,timeoutSeconds?,before?,additionalSources?,after?}`（SQL Server 必填 `targetSchema`）、可选 `notifyMode` / `notifyChannelIds` 和 `confirmed:true`；`before`、`after` 和 `additionalSources` 中每项均为 `{apiId,versionId,params,timeoutSeconds?}`。`apiId` 和 `params` 属于第一个导入接口，`additionalSources` 按数组顺序追加，导入接口最多 32 个。更新使用 `scheduled_task_update_safe`，另传 `id`、最新 `revision`。各接口独立配置参数来源 `STATIC`、`SCHEDULED_AT`、`PREVIOUS_DAY_START` 或 `PREVIOUS_DAY_END`；固定值的 `valueJSON` 是精确 JSON 文本。保存切换当前配置，正在运行的版本保持不变；没有额外的任务发布操作。
-4. `scheduled_task_set_enabled` 传任务 `id`、`revision`、`requestId`、`enabled` 和确认。手动执行前重新读取各接口契约，`scheduled_task_run_now` 传任务 `id`、`revision`、`requestId`、确认及 `steps:[{versionId,paramsJSON}, ...]`，顺序严格对应可选前置、所有导入接口、可选后置；`paramsJSON` 是该接口的精确 JSON 对象文本，无参数传 `"{}"`。不能通过 JavaScript Number 转换大整数或高精度小数。新命令预先生成并记住 32 位小写十六进制随机 `requestId`，各种 ID 都作为字符串。正在运行或待核对时不创建新的运行；停用不会撤销已受理运行。
-5. `scheduled_task_run_list`、`scheduled_task_trigger_list` 和 `scheduled_task_run_get` 查看运行、跳过原因与详情；`scheduled_task_import_evidence` 传运行 `id` 与可选 `page`、`pageSize`，读取固定的目标连接、库、Schema、表、各步骤状态以及对应的源读取和批次状态、计数。Doris 使用原事务和可见性证据，其他目标的 `committed` 表示驱动已确认本批提交；影响行数由数据库提供时才返回，缺失不代表零。计数以十进制字符串返回，缺失不是零；`sourceEvidenceState` 的 `not_recorded`、`recorded_incomplete`、`recorded_complete` 表示持久证据状态，没有完成记录不证明源读取没有完成。受理、源读取完成、批次提交和数据可见是不同事实。`scheduled_task_run_cancel` / `scheduled_task_run_reconcile` 传运行 `id`、运行 `revision`、`requestId` 和确认；取消是意图，不能证明外部写入已撤回；核对只检查原读取与原批次，不重发接口或写入，受理不代表核对已完成。响应丢失时用 `scheduled_task_request_get` 按原 `requestId` 和完整动作（如 `scheduled_task.run`、`scheduled_task.reconcile`）查询，再查看关联运行与操作；查不到、外部不可达或证据不足都保留待核对，禁止换身份重发。仅在用户明确确认原接口、读取和写入已终止、已核查目标和全部批次后，可调用 `scheduled_task_import_acknowledge` 携带原运行 ID、最新 revision、新 requestId 和 confirmed:true，解除后续调度阻塞；原运行仍未知，凭据占用及证据保留。
+### 保存与运行
 
-旧版单源运行的证据中，步骤若有 `legacy:true`，表示历史版本没有记录逐步骤回执；该步骤展示为未知是占位信息，不代表已有步骤级审计事实。保留并查看原始源读取与批次记录，必要时在核实后人工确认，不重放原运行。
+- 新命令预先生成并保存 32 位小写十六进制随机 `requestId`。ID、参数 JSON 均保留原文本，不经 JavaScript Number 转换大整数或高精度小数。下列命令按授权传 `confirmed:true`。
+- `scheduled_task_create` 传 `requestId`、`name`、首个来源当前发布的 `versionId` 作为 `sourceVersionId`、`rule:{zone,cron?}`、`definition:{apiId,targetConnectionId,targetDatabase,targetSchema?,targetTable,params,runTimeoutSeconds?,timeoutSeconds?,before?,additionalSources?,after?}` 及可选的通知设置。SQL Server 必填 `targetSchema`。`apiId` 和 `params` 属于首个来源，不能另传原始 SQL、源连接或列映射。
+- 可选的 `before`、`after` 和 `additionalSources` 各项用 `{apiId,versionId,params,timeoutSeconds?}`。导入来源总数最多 32 个。各步独立配置 `STATIC`（`valueJSON` 为精确 JSON 文本）、`SCHEDULED_AT`、`PREVIOUS_DAY_START` 或 `PREVIOUS_DAY_END`。前后接口可用已发布且启用的查询或写入接口，无需开放原始行。
+- 更新使用 `scheduled_task_update_safe`，另传任务 `id`、最新 `revision`。保存切换当前配置，无额外任务发布动作，已受理运行保留原快照。新建默认停用。启停用 `scheduled_task_set_enabled`，传任务 `id`、`revision`、`requestId`、`enabled`。停用不撤销已受理运行。
+- 手动执行前重读任务修订和各接口契约，核实启用状态、已批准的实际参数与日期。`scheduled_task_run_now` 传任务 `id`、`revision`、`requestId` 和 `steps:[{versionId,paramsJSON}, ...]`，顺序为可选前置、所有来源、可选后置。无参数的步骤传 `"{}"`。不能选择历史发布版。任务运行中或未知结果仍阻止执行时，不创建新运行。
+
+### 结果与恢复
+
+- 用 `scheduled_task_run_list`、`scheduled_task_trigger_list` 和 `scheduled_task_run_get` 区分运行结果、跳过与受理。按上文报告结论。`scheduled_task_import_evidence` 传运行 `id` 与可选 `page`、`pageSize`，核对本次固定的目标、各步骤和批次。任一步失败或结果未知时后续步骤停止，前面生效的步骤和已提交批次仍然保留。
+- `sourceEvidenceState` 的 `not_recorded`、`recorded_incomplete`、`recorded_complete` 分别表示无读取记录、记录不完整、记录完整。未记完成不能推断没有读取。旧版单源的 `legacy:true` 表示没有逐步回执，步骤显示未知只作占位，按原运行和批次判断。
+- `scheduled_task_run_cancel` 和 `scheduled_task_run_reconcile` 均传运行 `id`、当前运行 `revision`、新 `requestId` 和确认。取消仅提交意图。核对只查原读取和批次，不重发接口或写入。提交回执丢失用 `scheduled_task_request_get` 传原 `requestId` 和完整动作，如 `scheduled_task.run`、`scheduled_task.reconcile`。查不到、证据不足或外部不可达时保留未知，不能换身份重发。
+- 仅在用户明确确认原接口、读取和写入已终止且核查了目标和全部批次后，用 `scheduled_task_import_acknowledge` 携带原运行 `id`、最新 `revision`、新 `requestId` 和 `confirmed:true` 解除调度阻塞。原未知事实、凭据占用及证据继续保留。
 
 ## 删除与恢复
 

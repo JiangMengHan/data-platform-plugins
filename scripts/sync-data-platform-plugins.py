@@ -54,7 +54,7 @@ def generated_files(name: str) -> dict[str, bytes]:
     manifest["name"] = name
     manifest["description"] = f"{label}专用插件。" + base["description"]
     manifest["interface"]["displayName"] = f"数据开发平台（{label}）"
-    manifest["interface"]["shortDescription"] = f"{label}：数据开发平台"
+    manifest["interface"]["shortDescription"] = f"{label} · " + base["interface"]["shortDescription"]
     manifest["interface"]["composerIcon"] = "./assets/icon.png"
     manifest["interface"]["logo"] = "./assets/icon.png"
     manifest["interface"]["brandColor"] = "#087F72" if name.startswith("dev-") else "#1119B8"

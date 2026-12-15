@@ -24,11 +24,16 @@ spec.loader.exec_module(sync)
 class PluginEnvironmentTest(unittest.TestCase):
     def test_packages_have_disjoint_names_and_correct_servers(self):
         names = set()
-        for plugin, (_, url) in sync.ENVIRONMENTS.items():
+        base = json.loads((sync.SOURCE / ".codex-plugin/plugin.json").read_text())
+        for plugin, (label, url) in sync.ENVIRONMENTS.items():
             generated = sync.generated_files(plugin)
             servers = json.loads(generated[".mcp.json"])["mcpServers"]
             self.assertEqual(servers, {plugin: {"url": url}})
             manifest = json.loads(generated[".codex-plugin/plugin.json"])
+            self.assertEqual(
+                manifest["interface"]["shortDescription"],
+                label + " · " + base["interface"]["shortDescription"],
+            )
             self.assertEqual(manifest["interface"]["composerIcon"], "./assets/icon.png")
             self.assertEqual(manifest["interface"]["logo"], "./assets/icon.png")
             icon_name = "dev-icon.png" if plugin.startswith("dev-") else "prod-icon.png"
@@ -88,6 +93,52 @@ class PluginEnvironmentTest(unittest.TestCase):
                 self.assertEqual(set(opt_in), {"queryEnabled", "allowImportSource"})
                 self.assertIs(opt_in["queryEnabled"], True)
                 self.assertIs(opt_in["allowImportSource"], True)
+
+    def test_scheduled_task_selection_routes_to_matching_commands(self):
+        routes = {
+            "DATA_IMPORT": ("scheduled_task_create", "SQL_QUERY"),
+            "API_EXECUTE": ("scheduled_task_api_create", "SQL_EXECUTE"),
+            "WORKSPACE_SCRIPT": ("scheduled_task_workspace_create", None),
+        }
+        for plugin in sync.ENVIRONMENTS:
+            package = sync.generated_files(plugin)
+            commands = set(json.loads(package["hooks/command-tools.json"]))
+            standards = package["skills/development-standards/SKILL.md"].decode()
+            scheduled = package["skills/scheduled-tasks/SKILL.md"].decode()
+            self.assertIn("## 定时任务选型", standards)
+            for kind, (tool, api_type) in routes.items():
+                with self.subTest(plugin=plugin, kind=kind):
+                    rows = [line for line in standards.splitlines() if line.startswith("|") and f"`{kind}`" in line]
+                    self.assertEqual(len(rows), 1)
+                    create_tools = re.findall(r"`(scheduled_task_(?:\w+_)?create)`", rows[0])
+                    self.assertEqual(create_tools, [tool])
+                    self.assertIn(tool, commands)
+                    self.assertIn(f"`{tool}`", scheduled)
+                    if api_type:
+                        self.assertIn(f"`{api_type}`", rows[0])
+            for skill in ("scheduled-tasks", "workspaces", "apis", "doris-tables", "task-planning"):
+                with self.subTest(plugin=plugin, skill=skill):
+                    entry = package[f"skills/{skill}/SKILL.md"].decode()
+                    self.assertIn("](../development-standards/SKILL.md#定时任务选型)", entry)
+
+    def test_import_check_example_uses_raw_names_without_writes(self):
+        for plugin in sync.ENVIRONMENTS:
+            with self.subTest(plugin=plugin):
+                package = sync.generated_files(plugin)
+                guide = package["skills/scheduled-tasks/references/import-checks.md"].decode()
+                self.assertIn("`scheduled_task_import_target_check`", guide)
+                self.assertNotIn("scheduled_task_import_target_check", json.loads(package["hooks/command-tools.json"]))
+                examples = re.findall(r"```json\n(.*?)\n```", guide, re.DOTALL)
+                request, response = map(json.loads, examples)
+                self.assertEqual(set(request), {"connectionId", "database", "table", "sourceColumnNames"})
+                names = request["sourceColumnNames"]
+                self.assertTrue(set(response["keyColumns"]).issubset(names))
+                self.assertNotIn(response["sequenceColumn"], names)
+                self.assertEqual(response["sourceColumnCheck"], {
+                    "matches": False, "missing": [response["sequenceColumn"]],
+                })
+                for field in ("missing", "duplicateIndexes", "unexpectedIndexes", "unwritableIndexes"):
+                    self.assertIn(f"`{field}`", guide)
 
     def test_each_skill_routes_to_planning(self):
         for plugin in sync.ENVIRONMENTS:

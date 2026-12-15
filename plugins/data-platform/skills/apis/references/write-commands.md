@@ -1,6 +1,6 @@
 # SQL 直接写入
 
-同库表间搬数可用单条受控 `INSERT INTO … SELECT …`，显式列出字段和业务范围。周期性执行或按顺序运行多个已发布写入接口，使用[定时任务的接口执行](../../scheduled-tasks/SKILL.md)。后台写入按原任务运行和步骤核对。
+同库搬数或汇总加工能在执行库内完成时，按[定时任务选型](../../development-standards/SKILL.md#定时任务选型)优先用单条受控 `INSERT INTO … SELECT …`，显式列出字段和业务范围。周期性执行或按顺序运行多个已发布写入接口，使用[定时任务的接口执行](../../scheduled-tasks/SKILL.md)。后台写入按原任务运行和步骤核对。
 
 只在用户明确要求写入时读取本页。SQL_EXECUTE仅允许已配置的INSERT/UPDATE/DELETE；不能使用它建表、建库或执行任意HTTP动作。数据库夹具缺失时明确说明，不修改现有业务表来迁就测试。
 

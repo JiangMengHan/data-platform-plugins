@@ -34,6 +34,10 @@ codex plugin add dev-data-platform@data-platform-private
 
 [数据开发规范](plugins/data-platform/skills/development-standards/SKILL.md)涵盖新建、存量改造、历史回填、上线和验收。这些指引约束插件的操作流程，平台仍按本人身份、实际工具和服务端规则执行。安装插件不授予线上访问、业务写入或长期知识维护权限。
 
+## 定时任务开发
+
+新任务按[定时任务选型](plugins/data-platform/skills/development-standards/SKILL.md#定时任务选型)选择。普通同步优先定时导入，同库搬数和汇总优先 SQL 接口执行，复杂业务或外部系统交互再评估脚本。建表或配置导入前按[导入兼容性检查](plugins/data-platform/skills/scheduled-tasks/references/import-checks.md)逐个核对来源。任务结果与写入影响按[运行结论](plugins/data-platform/skills/scheduled-tasks/SKILL.md#先报告运行结论)分别说明。
+
 ## 业务知识复核钩子
 
 插件包含 `PreToolUse`、`PostToolUse` 和 `Stop` 钩子：本轮调用或尝试调用平台登记为 `Command` 的 MCP 工具后，在结束前要求 AI 按知识技能复核是否有值得保存的业务逻辑；仅调用 `Query` 工具不会触发。前置标记用于覆盖宿主不会触发 `PostToolUse` 的失败调用，不能把失败或拒绝视为成功。混合读写的 `sql_console_execute` 按平台的 `Command` 分类处理。钩子按环境和会话轮次隔离，状态只包含无内容的标记，不保存对话、工具参数或结果。未登记的新工具不会触发，平台工具分类变化时需同步命令列表。

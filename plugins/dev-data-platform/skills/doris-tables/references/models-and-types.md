@@ -10,6 +10,8 @@
 
 Key 列须是字段列表前面连续的前缀；模型创建后不能直接切换。分区和分桶列必须是已定义的兼容字段。UNIQUE 与 AGGREGATE 的 HASH 分桶列需属于 Key。不能根据列名自动推测唯一性或计算口径。
 
+若下游使用[平台定时导入](../../scheduled-tasks/references/import-checks.md)，Unique Key 表支持用 `function_column.sequence_col` 映射已有的非键整数、日期或日期时间列。来源须提供完整同名列、非空顺序值和兼容精度。仅设 `function_column.sequence_type` 的隐藏顺序列暂不支持，不要为通过检查移除顺序语义。建表后用 `scheduled_task_import_target_check` 核对实际键列、顺序列及类型。相同顺序值仍可能覆盖。参考 [Doris 并发更新控制](https://doris.apache.org/docs/4.x/data-operate/update/unique-update-concurrent-control/)。
+
 UNIQUE 的 Merge-on-Write / Merge-on-Read 在建表时选择，不能承诺后续原地切换。普通整行 UPSERT 中未提供的列可能被 NULL 或默认值填充；部分列更新需要相应模型、导入模式和版本支持，不能把列未出现等同于保持原值。乱序到达时可评估 `function_column.sequence_col`（映射已有列）或 `function_column.sequence_type`（指定隐藏序列列类型）；确认上游提供的序列、同序列并发、部分更新与导入方式，不自动把事件时间当作可靠版本。参考 [Unique Key 模型](https://doris.apache.org/docs/4.x/table-design/data-model/unique/) 和 [CREATE TABLE 属性](https://doris.apache.org/docs/4.x/sql-manual/sql-statements/table-and-view/table/CREATE-TABLE/)。
 
 Aggregate 常用 `SUM` 用于适配的数值列，`MIN`/`MAX` 用于可比较类型，`REPLACE` 和 `REPLACE_IF_NOT_NULL` 有不同空值语义；`BITMAP_UNION`、`HLL_UNION`、`QUANTILE_UNION` 分别匹配 BITMAP、HLL、QUANTILE_STATE。类型与聚合方式的具体组合以目标 Doris 版本为准，不虚构完整兼容矩阵。

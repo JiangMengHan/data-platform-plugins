@@ -15,6 +15,8 @@ description: 线上：在数据开发平台开发、保存、调试、发布或�
 
 从旧数据平台迁移接口时，先读取[旧平台迁移技能](../legacy-migration/SKILL.md)，结合插件中的旧版说明、旧配置和实际数据库理解并核对业务逻辑。
 
+为定时任务准备接口时先按[定时任务选型](../development-standards/SKILL.md#定时任务选型)区分两种用途。平台传输原始行用 `SQL_QUERY`，同库搬数或汇总能用一条写入 SQL 完成时优先用 `SQL_EXECUTE`。写入接口无需开启原始行导入。
+
 先按任务选择参考，不默认加载全部内容：
 
 - 工作台、固定JSON或SQL_QUERY的创建/保存/调试/发布/查询：[读取与查询定义](references/read-query.md)。
