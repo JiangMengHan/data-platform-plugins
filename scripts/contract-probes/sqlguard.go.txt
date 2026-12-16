@@ -12,7 +12,7 @@ import (
 )
 
 func TestPluginSurfaceProbe(t *testing.T) {
-	out := map[string]any{"variables": dorisSafeVariableNames}
+	out := map[string]any{"variables": dorisSafeVariableNames, "extended": readBuiltins, "contract": ContractVersion}
 	for mode, funcs := range map[string]map[string]functionSpec{"common": safeFunctions, "admin": dorisAdminFunctions} {
 		items := map[string]any{}
 		for n, f := range funcs {

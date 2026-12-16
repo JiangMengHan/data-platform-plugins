@@ -1,15 +1,15 @@
 ---
 name: dev-data-platform-connect
-description: 测试服：连接数据开发平台，核对环境、本人权限、工具签名和执行影响。处理 OAuth 失效、工具或字段缺失，判断平台及插件能否完成需求。
+description: 测试服：首次连接数据开发平台，或判断网页、插件和后台服务能做什么、应选哪个入口、操作前要核实什么。处理 OAuth、权限、版本和工具签名差异。
 ---
 
 **当前环境：测试服。** 只使用 `dev-data-platform` 对应的 MCP 工具，不混用线上插件。日常任务未指定环境时默认测试服。删除、覆盖等操作的环境不明确时先澄清，不能默认执行。
 
 # 连接与登录
 
-选开发路径看[场景与限制](../development-standards/references/decision-guide.md)。判断哪些调用会真实执行、消耗引用或改变状态，先查[调用影响](references/effects.md)。
+先按[需求、入口差异与事前责任](../development-standards/references/decision-guide.md)选能力。涉及写入时先[核对两端字段](../development-standards/references/table-mapping.md)。判断哪些调用会真实执行、消耗引用或改变状态，先查[调用影响](references/effects.md)。
 
-查找工具、确认要求或必填参数时，按需查[本模块工具表](references/tools.md)。
+查找工具、确认要求或必填参数时，按需查[本模块工具表](references/tools.md)。同名工具也可能缺少新版参数，按[签名差异](references/troubleshooting.md#名称相同但参数对不上)核对所需字段。
 
 多项关联业务操作或单项高风险操作（含线上删除）先按[任务方案与高风险操作确认](../task-planning/SKILL.md)核对影响并取得明确认可。已批准的同一方案无需逐步重复确认。
 

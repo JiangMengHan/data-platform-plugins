@@ -26,7 +26,7 @@
 
 ### 先核对函数，再核对用法
 
-- [函数清单](../../apis/references/sql-functions.md)中先看支持 Doris 的基础函数，再看仅管理查询的扩展。比如 `DATE_TRUNC`、`JSON_EXTRACT`、`VERSION()` 通过管理查询识别，普通数据接口不继承。`GROUP_CONCAT`、`QUALIFY`、`CURRENT_TIMESTAMP(6)` 不在当前 Doris 受控 SELECT 范围。不能将 MySQL 的时间函数规则照搬。
+- [函数清单](../../apis/references/sql-functions.md)依版本查看。v4 普通与管理查询支持 `DATE_TRUNC`、`JSON_EXTRACT`、简式 `GROUP_CONCAT` 和内联窗口 `QUALIFY` 等。旧版普通查询继续受原守卫约束。`VERSION()` 等会话内建仅管理查询可用。管理 SQL 仍须经过 Doris AST 和来源核对，不能照搬 MySQL 的时间精度语法。
 - CAST 单独处理。可识别 DATE、DATEV2、DATETIME、DATETIMEV2、TINYINT、SMALLINT、INT、INTEGER、BIGINT、LARGEINT、FLOAT、DOUBLE、BOOLEAN、BOOL、STRING、CHAR、VARCHAR 和合法 DECIMAL(p,s)。DATETIME 系列精度 0 至 6，CHAR、VARCHAR 可选长度经语法检查为 1 至 65535。导入目标另有更窄类型和长度条件。
 - 不能在这里用成功的 `SELECT` 证明写命令、API、定时导入或 Job 可接受同一表达式。跨库管理查询仍逐个验证对象；SQL_QUERY 的库范围另行限制。
 
@@ -39,14 +39,18 @@
 | 表、视图 | CREATE TABLE、LIKE、可解析来源的 CTAS、CREATE / ALTER VIEW、REFRESH TABLE | 来源、目标及敏感属性须可验证。禁止依赖透传函数或不明目标。 |
 | 同步表修改 | 表属性 SET，ADD / MODIFY PARTITION，表、列、Rollup、分区的 RENAME | 只识别已登记的子句。动态分区、保留期、重命名可能影响数据或下游，需要检查影响。 |
 | 仅注释 | `ALTER TABLE db.t MODIFY COMMENT '说明'` 或 `ALTER TABLE db.t MODIFY COLUMN id COMMENT '说明'` | 支持该能力的服务每次一个独立子句。一次改两列注释、带类型、改列定义、混合其他 ALTER 都不能按纯注释放行。 |
-| 无可靠终态的结构变更 | ADD COLUMN、带列定义的 MODIFY COLUMN、ADD ROLLUP、CREATE INDEX、BUILD INDEX 等 | 即使目标版本支持轻量变更，当前平台仍在发送前拒绝。仅可给出待审 SQL 和后续观测建议，不能声称已提交。 |
+| 异步受理 | 内部基础表普通 ADD COLUMN，可一次加多列。单独 ADD INDEX、CREATE INDEX、BUILD INDEX | 只确认提交。核对 `phase=accepted` 与 `verification.queries`。加列不带 KEY、聚合、生成列、自增、ROLLUP 或额外属性。禁止将不同种类的操作混写。 |
+| 仍不可直接提交的变更 | 带定义的 MODIFY COLUMN、ADD ROLLUP、未明确范围的异步 ALTER 等 | 发送前拒绝。可能返回 `invalid_input` 和 `sql` 字段的 `doris_async_change_unsupported`，不能声称已提交。 |
 | 数据写入 | 可审查目标和来源的 INSERT、UPDATE、MERGE 子集 | `INSERT OVERWRITE` 可能覆盖旧数据。先核实范围、备份和恢复。识别为 INSERT 不能证明只追加。 |
 | Routine Load | 管理 SQL 创建或修改 Kafka 来源，暂停、恢复、停止用专用 checked 工具 | 核实准确作业 ID、状态、敏感槽位和动态表范围，详见[导入](../../doris-imports/SKILL.md)。 |
 | 定时 Job | `doris_scheduled_job_create` 专用入口 | 通用执行工具不接受 CREATE JOB。只接受受限 SCHEDULE 与 INSERT INTO SELECT，见[Job](../../doris-scheduled-jobs/SKILL.md)。 |
 
-检查内部表 `SHOW CREATE TABLE` 的属性名时，查[回显属性清单](../../apis/references/sql-functions.md)。不要据此判断能否提交含这些属性的 DDL。
+检查内部表 `SHOW CREATE TABLE` 的属性名时，查[回显属性清单](../../apis/references/sql-functions.md)。不要据此判断能否提交含这些属性的 DDL。导入预检与执行单独提取原生表模型、键、顺序映射及指纹，检查 DESCRIBE 的键与前后结构。非关键未登记属性可不展示。未知顺序映射、隐藏序列、模型不明或前后不一致时停止，不猜测目标可写性。
 
 ## 4. 回执及排查
+
+- `doris_sql_execute` 对覆盖、UPDATE、MERGE 及有影响的 ALTER 要求 `confirmed:true` 和 `impactConfirmed:true`。只有用户已核对实际影响才传，不能删除保护字段或改入口绕过。
+- 对异步变更，`doris_sql_attempt_get` 的 `status=succeeded` 与 `phase=accepted` 同时出现表示提交已受理。调用 `doris_operation_get` 读取原操作，按[异步回执核对](sql-workflow.md)继续检查。
 
 - `invalid_input` 配合 `effect=not_applied` 才表示本次明确未生效。语法审查与异步变更限制可能发生在命令建档前，拿到 `operationId` 仍可能在 `doris_operation_get` 查不到领域命令。保留原响应，必要时用 `operation_log_get` 查操作日志。不能用“查不到”反推未执行。
 - 事先保存 `attemptId`。丢响应使用原连接及 `doris_sql_attempt_get`。历史 `accepted` 只说明受理。`doris_operation_inspect` 可能修复原审计，需要核对授权；不能把它当普通状态查询。Doris 的通用 1105 不能单靠编号判定权限、语法或未生效。

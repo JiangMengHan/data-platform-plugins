@@ -1,11 +1,13 @@
 ---
 name: dev-data-platform-doris-tables
-description: 测试服：在数据开发平台检查 Doris 管理 SQL 白名单、查询与 DDL 拒绝原因、异步限制和回执，设计库表、注释、模型、分区、分桶及 JDBC Catalog。
+description: 测试服：在数据开发平台核对 Doris 表结构、模型、分区、分桶和 JDBC Catalog，判断管理 SQL 语法范围、建改表、补注释、DDL 回执和异步完成状态。
 ---
 
 **当前环境：测试服。** 只使用 `dev-data-platform` 对应的 MCP 工具，不混用线上插件。日常任务未指定环境时默认测试服。删除、覆盖等操作的环境不明确时先澄清，不能默认执行。
 
 # Doris 库表与 JDBC Catalog
+
+用于同步建表时，先按[来源与目标对照](../development-standards/references/table-mapping.md)得到完整字段、键、顺序及更新语义，建表后回读。已有表先说明不兼容处，不自动改表或删表重建。
 
 拟写或排查 SQL 前读[逐类放行条件、拒绝示例和回执](references/allowlist.md)。查询函数按[方言及入口](../apis/references/sql-functions.md)核对，注释修改一次只传一个子句。
 
@@ -18,6 +20,8 @@ description: 测试服：在数据开发平台检查 Doris 管理 SQL 白名单�
 涉及数据库、表或字段的业务含义时，按[业务知识工作流](../knowledge/SKILL.md)优先检索，并按该技能主动记录符合条件的长期业务逻辑。
 
 使用完整 Doris SQL。先确定实际连接、数据库、现有结构和业务需求，再设计 SQL、向用户展示完整文本并取得确认，调用 `doris_sql_execute`；查询用 `doris_sql_query`。没有按字段建表的参数接口，也没有 SQL 生成接口。管理员权限和数据库权限分别生效；禁止自行切换身份绕过 403。
+
+覆盖写入、UPDATE、MERGE、改列定义、改名、分区或保留策略、ALTER VIEW / DATABASE / CATALOG / ROUTINE LOAD 等涉及实际影响的变更，先说明目标、已有数据和下游影响。仅在本人明确确认该影响后同时传 `confirmed:true` 与 `impactConfirmed:true`。不为试错默认勾选。单独纯注释、普通加列及已获准的追加 INSERT 依当前工具确认要求执行。确认不能放行未支持的语法。
 
 生成 SQL 前先检查实际文本。`doris_sql_query` 和 `doris_sql_execute` 拒绝字符串及反引号标识符中的任何反斜杠，包括字面量 `\n` 和双写的反斜杠。这是平台为避免 SQL 模式差异设置的限制。遇到拒绝时按[字段原因码与转义说明](references/sql-workflow.md)核对，不能仅凭审查失败判断平台故障或 Doris 不支持换行。
 
@@ -57,6 +61,6 @@ description: 测试服：在数据开发平台检查 Doris 管理 SQL 白名单�
 
 动态分区、生命周期、`INSERT OVERWRITE` 或表替换可能清理历史数据或覆盖原数据；先解释具体影响并取得本次明确授权。业务上允许不等于工具已支持：当前 Doris SQL 守卫不接受表替换，不能通过其他工具绕过。对受支持的操作按实际能力执行，不把“过滤直接删除”描述为无数据丢失风险。
 
-当前实现只开放能可靠识别目标和连接范围的Catalog 创建/修改、库创建/修改、表及视图创建、已识别为同步的表修改、Catalog/库/表刷新及部分 INSERT/UPDATE/MERGE；无法可靠确认的异步表修改、索引创建/构建在发送前拒绝。未识别语法、JDBC 透传和不确定 SQL 模式也会拒绝，不能据此认定其他 Doris 语法均不可用。外部 Catalog 类型除 JDBC 外没有专项适配承诺。数据库权限、连接范围和 Doris 自身能力仍决定最终结果。目标基线为 Doris 4.1；共享测试为 4.0.8-rc02，不能把后者通过等同于全部 4.1 功能验证。
+当前实现只开放能可靠识别目标和连接范围的Catalog 创建/修改、库创建/修改、表及视图创建、已识别为同步的表修改、Catalog/库/表刷新及部分 INSERT/UPDATE/MERGE。普通内部表加列、添加或构建索引可单独提交，返回 `phase=accepted` 后还要核对结构与作业。没有唯一原生作业证据时不得报告执行完成或自动重提。未识别语法、JDBC 透传和不确定 SQL 模式也会拒绝，不能据此认定其他 Doris 语法均不可用。外部 Catalog 类型除 JDBC 外没有专项适配承诺。数据库权限、连接范围和 Doris 自身能力仍决定最终结果。目标基线为 Doris 4.1；共享测试为 4.0.8-rc02，不能把后者通过等同于全部 4.1 功能验证。
 
 单独的表注释和列注释修改按[同步命令回执](references/sql-workflow.md)处理，仍须核对完整 SQL、目标和确认范围。

@@ -5,9 +5,11 @@ description: 在数据开发平台安排普通数据同步、同库搬数或汇�
 
 # 平台定时任务
 
+先判断谁在搬数据。平台逐行搬到目标表用 `DATA_IMPORT`，让数据库执行已发布写语句用 `API_EXECUTE`，运行脚本用工作空间任务。涉及表间写入时先[比对两端结构与实际投影](../development-standards/references/table-mapping.md)，再设来源、窗口、重跑和对账方式。
+
 查找工具、确认要求或必填参数时，按需查[本模块工具表](references/tools.md)。
 
-`scheduled_task_source_candidates` 找已开放的原始行接口，`data_api_import_candidates_snapshot` 可按快照续查。快照有效期 2 分钟，翻页复核当页，过期后重查。候选不读取业务行。每个来源在实际读取时再次检查结构。后续来源失败时，先前批次可能已提交。导入静态值合计和手动步骤参数合计各受 1 MiB 上限约束，运行快照也限 1 MiB，包含原始、规范化参数及步骤信息。接近上限应优先用业务范围参数，不能据定义通过保证受理。
+`scheduled_task_source_candidates` 找已开放的原始行接口，`data_api_import_candidates_snapshot` 可按快照续查。快照有效期 2 分钟，翻页复核当页，过期后重查。候选不读取业务行。每个来源在实际读取时再次检查结构。后续来源失败时，先前批次可能已提交。导入静态值合计、各步参数对象合计和单个规范化参数对象各限 1 MiB。新版运行快照只保存一份字节完全相同的参数，应用默认值后内容不同的分别保留。加密前的实际封装上限为 8 MiB，旧服务可能仍限 1 MiB。正常传入精确参数。若受理时报大小超限，核对所指阶段、实际字节和上限，再按业务范围拆分，不删字段或改变精度。
 
 多项关联业务操作或单项高风险操作（含线上删除）先按[任务方案与高风险操作确认](../task-planning/SKILL.md)核对影响并取得明确认可。已批准的同一方案无需逐步重复确认。
 
@@ -33,12 +35,15 @@ description: 在数据开发平台安排普通数据同步、同库搬数或汇�
 
 - 首先报告实际运行状态。`succeeded` 报告成功，`failed` 说明失败步骤、可公开的 `errorMessage` 或 `errorCode`、已生效范围与处理办法。`canceled` 表示已取消，之前的提交仍可能生效。`pending`、`running` 分别报告排队中、运行中。触发受理只说明进入队列。
 - 有运行 ID 就查 `scheduled_task_run_get`。查导入详情时，`scheduled_task_import_evidence` 的 `runPhase` 也可提供本次观察的状态。缺失或观测不一致时查原运行。刷新失败单独说明，不覆盖已确认的结论。明确失败无需人工确认。
+- 中断后查看 `scheduled_task_api_steps` 或 `scheduled_task_import_evidence` 的 `interruption` 提示。它按第 1 步起算，步骤 `index` 从 0 开始。以实际回执分别列出已成功、明确失败、未发送和待核对的范围。若第 20 步失败，前 19 步可能已写入。先核对第 20 步的批次，再只为确认安全的缺口制定补数方案。Worker 失联、缺少记录、缺少影响行数均不能证明未生效。
 - 来源完整、`sourceRows="0"`、`batchCounts.total=0`、`writeEffect=not_sent` 且运行成功时，报告“成功，来源 0 行，无需写入”。不要从空页或缺失记录推断 0 行，不扩大窗口补跑。前置和后置接口的影响单独看步骤。
 - `batchCounts` 汇总全部目标批次，`committed` 包含已可见批次，`visible` 是已可见的数量。Doris 报告可见性、接收行数 `loadedRows`、过滤行数 `filteredRows` 和未选中行数 `unselectedRows`。明细分页时核实所有批次和计数齐全再求和，缺失不补零。旧版本和重复键可能计入接收行数，实际变更键数需另行对账。其他目标按驱动回执报告已提交批次和已知影响行数。
 - `writeEffect` 只描述目标批次。`not_sent` 未发送，`aborted` 均未提交，`committed_before_stop` 停止前已有提交，`pending_visibility` 已提交待可见，`unknown` 有批次回执未确认，`unconfirmed` 暂无完整结论。旧服务缺少字段时只报告已有证据。历史 `data_import_before_write_failed` 只能证明未发送目标批次，不能据此断定表配置有误。
 - 提交回执缺失按原动作与请求编号查 `scheduled_task_request_get`。结果未知先查原记录，有新证据并获准时才登记核对。告知缺少的证据，不自动重发、重跑或解除阻塞。
 
 ## 接口执行
+
+按日汇总时，`PREVIOUS_DAY_START` 是任务时区的上一自然日零点，`PREVIOUS_DAY_END` 是计划触发当日零点。应使用左闭右开窗口，核对业务时区和参数类型。重跑历史区间时先核实传入的实际边界与重复写入影响。
 
 同库搬数或汇总能在执行库内完成时，优先选 `API_EXECUTE`。按配置顺序执行 1～32 个已发布且启用的 `SQL_EXECUTE` 接口。单条 `INSERT INTO … SELECT …` 可在接口指定的同一个库内搬数，平台不拉取数据行。各步骤可以使用不同接口或重复使用同一接口，独立写入，不共享会话、结果集或事务。查询接口向指定表流式导入走下方数据导入流程。需要 Doris 自行调度时使用 Doris 定时作业技能。
 
@@ -50,12 +55,14 @@ description: 在数据开发平台安排普通数据同步、同库搬数或汇�
 
 ## 工作空间脚本任务
 
-确定需要 `WORKSPACE_SCRIPT` 后，按[工作空间](../workspaces/SKILL.md)的约定准备入口文件并发布空间版本，使用 `workspace_context` 指定 `versionId` 核对该版本中的入口及绑定环境；`workspace_versions` 可列出版本。项目内任意 Python `.py` 或 Node `.js` / `.mjs` / `.cjs` 文件可作为入口，平台直接启动解释器，不执行任意 Shell。空间和任务发布只固定代码及环境声明，不安装依赖。
+确定需要 `WORKSPACE_SCRIPT` 后，按[工作空间](../workspaces/SKILL.md)的约定准备入口文件并发布空间版本，使用 `workspace_context` 指定 `versionId` 核对该版本中的入口及绑定环境；`workspace_versions` 可列出版本。项目内任意 Python `.py` 或 Node `.js` / `.mjs` / `.cjs` 文件可作为入口，平台直接启动解释器，不执行任意 Shell。任务固定版本、入口参数和执行范围。发布时不安装依赖。
+
+在 `definition` 同时填写 `connectionScope` 和 `networkMode`，格式见[工作空间](../workspaces/SKILL.md)。首次启用或扩大范围时，对比手动运行与任务的发布版本、入口、直连和网络差异并取得授权。新建两项均省略时默认共享网络且不注入连接。更新同时省略保留原范围，旧任务可能沿用全部可用直连，不能把缺字段当空数组。连接代次已变时须重读核对。
 
 同一工作空间的同一路径在手动运行和不同定时任务之间互斥；已有待执行、运行中或待核对任务时，新的手动触发直接拒绝，定时到点记录跳过。入口待核对时先处理原运行，不重放。升级前已受理的重复运行在领取时发现冲突会明确失败，不执行脚本。
 
-1. 用 `scheduled_task_workspace_create` 传新的 `requestId`、`name`、`rule:{zone,cron?}`、`definition:{workspaceId,workspaceVersionId,entryPath,arguments?}`、可选 `notifyMode` / `notifyChannelIds` 和 `confirmed:true`。保存只做静态校验，任务初始停用；依赖将在运行时安装。更新使用 `scheduled_task_workspace_update_safe` 并传任务 `id` 和最新 `revision`，应保留已有参数和通知配置；成功后切换当前配置，已受理运行保留原快照。
-2. 仅在已授权启用时通过 `scheduled_task_set_enabled` 启用，无单独的任务发布动作；手动运行用 `scheduled_task_workspace_run_now` 传 `id`、最新 `revision`、新 `requestId` 和 `confirmed:true`。规则使用五字段 Cron 和 IANA 时区，Cron 留空表示仅手动；运行均使用任务当前发布的空间版本，不受空间草稿改动影响。下一次启动读取最新空间变量和所有可用数据连接；不要在代码、工具参数、聊天或日志中提供凭据。
+1. 用 `scheduled_task_workspace_create` 传新的 `requestId`、`name`、`rule:{zone,cron?}`、`definition:{workspaceId,workspaceVersionId,entryPath,arguments?,connectionScope?,networkMode?}`、可选 `notifyMode` / `notifyChannelIds` 和 `confirmed:true`。保存只做静态校验，任务初始停用；依赖将在运行时安装。更新使用 `scheduled_task_workspace_update_safe` 并传任务 `id` 和最新 `revision`，应保留已有参数和通知配置；成功后切换当前配置，已受理运行保留原快照。
+2. 仅在已授权启用时通过 `scheduled_task_set_enabled` 启用，无单独的任务发布动作；手动运行用 `scheduled_task_workspace_run_now` 传 `id`、最新 `revision`、新 `requestId` 和 `confirmed:true`。规则使用五字段 Cron 和 IANA 时区，Cron 留空表示仅手动；运行均使用任务当前发布的空间版本，不受空间草稿改动影响。下一次启动读取最新空间变量并复核已绑定的连接代次；不要在代码、工具参数、聊天或日志中提供凭据。
 3. 用 `scheduled_task_run_get`、`scheduled_task_run_list` 和 `scheduled_task_trigger_list` 查看受理、终态和计划跳过；脚本运行的 `workspaceId` 与运行 `id` 可直接用于 `workspace_run_get` 和 `workspace_run_output`，增量读取直到没有剩余输出。`PLATFORM_TASK_ID`、`PLATFORM_RUN_ID`、`PLATFORM_TRIGGER_TIME`、`PLATFORM_TASK_TIMEZONE` 和 `PLATFORM_TRIGGER_TYPE` 由平台注入；时间为触发时刻，类型为 `cron` 或 `manual`。
 4. 取消只提交意图。中断后的 `needs_verification` 不证明未执行，先通过 `workspace_run_get` 检查原进程退出证据，再检查原运行输出及目标数据，不自动重跑。在用户明确确认已核对外部影响后，才使用 `scheduled_task_workspace_acknowledge` 携带运行 `id`、运行最新 `revision`、新 `requestId` 和 `confirmed:true` 解除后续运行阻塞；原运行继续保留结果未知的事实。响应不明用 `scheduled_task_request_get` 查询原动作和原 `requestId`。
 
@@ -72,8 +79,16 @@ description: 在数据开发平台安排普通数据同步、同库搬数或汇�
 
 ### 分库来源和观察时间
 
-- 同一未固定库 MySQL 接口可按发布版本明确授权多个库。`scheduled_task_source_contract` 返回 `importDatabases` 时，首个来源在 `definition.sourceDatabase`，后续来源在 `definition.additionalSources[].sourceDatabase` 分别指定清单中的一个库。可重复使用同一接口版本并配置不同参数，总计最多 32 个来源。禁止给前后步骤、写入任务或普通接口选库。手动运行只能按已保存的顺序提交版本和参数，不能切库。运行证据 `steps[].sourceDatabase` 标识所选分库。
+- 同一未固定库 MySQL 接口可按发布版本明确授权多个库。`scheduled_task_source_contract` 返回 `importDatabases` 时，首个来源在 `definition.sourceDatabase`，后续来源在 `definition.additionalSources[].sourceDatabase` 分别指定清单中的一个库。可重复使用同一接口版本并配置不同参数，总计最多 32 个来源。禁止给前后步骤、写入任务或普通接口选库。手动运行只能按已保存的顺序提交版本和参数，不能切库。运行证据 `steps[].sourceDatabase` 标识所选分库。选库不会向数据行注入分库编号，需要时按[分片键参数示例](../development-standards/references/table-mapping.md#把分库身份写入目标)核对。
 - 原业务要求按执行机查询前的 Unix 微秒排序时，先核对[执行机取时条件](references/import-checks.md)，预检传 `observedMicrosColumn`，保存传 `definition.observedMicrosColumn`。目标只接受已映射的 Doris BIGINT 顺序列，任何来源都不能再返回该列。运行详情 `target.observedMicrosColumn` 说明生成列，步骤开始时间不代表实际微秒值。普通更新保留原配置。
+- 采集顺序与业务顺序分开。`CURRENT_TIMESTAMP(6)` 使用来源库时钟，两个分库时间有偏差时不能据此裁决新旧。`observedMicrosColumn` 每个来源开始查询前由 Worker 取一次，同一来源各行同值，跨来源可能相同或回拨。要求同键严格排序时按真实事件版本和稳定次键先在来源排出唯一结果。若两库各自使用本地编号，确认业务键是否要加入分片标识。无法确定裁决顺序就先说明缺少的依据，不用常数或自造递增值补齐。
+
+### 增量、回填和删除
+
+1. 日期型接口按任务时区取相邻两个零点。示例条件为 `changed_at >= ? AND changed_at < ?`，绑定开始和下一天零点。前一日 `23:59:59.999999` 落入本窗，结束零点只属于下一窗。手动补数按各接口声明填写明确的日期参数，不能把计划中的自动窗口当成手动默认值。
+2. 批内有同时间戳时按业务键或稳定事件序号共同排序。迟到数据按获准期限向前重叠回读，先验证目标有可靠去重或合并规则。追加型目标重新跑整窗可能重复入库。补数前先核实已提交范围、空窗、同键更新及重复回读结果。
+3. 按分库、分区和窗口核对来源完整性、接收或过滤行数、去重后键数与业务金额。目标可见并对账通过才推进业务维护的水位。空窗只有在来源读取完整且实际为零时才能记为零。跨库查询不保证同一时点快照。
+4. 源查询少一行不能推断为删除。只有明确的变更事件、软删除标记或已核实完整的快照差异才可形成删除候选。执行删除前另行确认对象、范围及恢复方案。
 
 ### 保存与运行
 

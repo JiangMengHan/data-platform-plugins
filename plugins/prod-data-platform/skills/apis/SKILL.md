@@ -1,13 +1,15 @@
 ---
 name: prod-data-platform-apis
-description: 线上：在数据开发平台开发、保存、调试、发布或查询数据接口，配置定时导入来源，执行写接口、评估下游影响、归档接口或管理目录。
+description: 线上：在数据开发平台开发查询接口、导入来源接口或写接口，核对源表、SQL 实际输出与目标表。适用于 SQL_QUERY、SQL_EXECUTE、组合查询、调试、发布、版本影响与目录管理。
 ---
 
 **当前环境：线上。** 只有用户对当前任务明确要求连接线上时才使用 `prod-data-platform` 对应的 MCP 工具，不混用测试服。环境不明确时先询问。只读授权不含写入。线上删除须先说明目标、影响和恢复限制，取得明确确认。
 
 # 接口开发与查询
 
-先按[SQL 入口、方言与预算](references/sql-paths.md)判断，再核对[受控函数表](references/sql-functions.md)。需要管理元数据时改查[管理查询的适用范围](../doris-tables/references/allowlist.md)，不能据此扩大业务接口能力。
+先选接口用途。给报表查询看 FINAL，跨连接搬明细用允许原始行的 `SQL_QUERY`，同库直接写入用 `SQL_EXECUTE`。开发导入来源或写入接口时，先由 AI [核对源表、SQL 实际输出和目标表](../development-standards/references/table-mapping.md)，再设计字段和写法。单纯查数不要求有目标表。
+
+先按[SQL 入口、方言与预算](references/sql-paths.md)编写查询。遇到函数识别、参数或版本差异时查[函数表](references/sql-functions.md)。保存版调试按当前规则，已发布版本沿用发布时的规则。需要管理元数据时改查[管理查询的适用范围](../doris-tables/references/allowlist.md)，不能据此扩大业务接口能力。
 
 查找工具、确认要求或必填参数时，按需查[本模块工具表](references/tools.md)。
 

@@ -1,16 +1,16 @@
 {
   "name": "dev-data-platform",
-  "description": "测试服专用插件。按需求选择接口、报表、分库同步、定时任务、工作空间或 Kafka 数据 ETL。可查 SQL 方言与 Doris 白名单、工具参数、限额和失败核对方法，支持连接、知识、导出、通知及主机诊断。使用本人权限，实际能力以当前服务为准。多项关联或高风险操作先确认方案。",
+  "description": "测试服专用插件。按业务需求选择查询、报表、导出、导入、调度或实时入仓方式。开发前核对源表、实际 SQL 输出和目标表，说明适用范围、限制、执行影响与验收依据。可管理连接、知识、工作空间、通知及诊断。按本人权限和当前工具签名操作。",
   "author": {
     "name": "Data Platform Team"
   },
-  "version": "0.1.124",
+  "version": "0.1.126",
   "skills": "./skills/",
   "mcpServers": "./.mcp.json",
   "hooks": "./hooks/hooks.json",
   "interface": {
     "displayName": "数据开发平台（测试服）",
-    "shortDescription": "测试服 · SQL 规则、分库同步、接口与报表开发",
+    "shortDescription": "测试服 · 按需选工具，核对字段、权限、限制和执行结果",
     "developerName": "Data Platform Team",
     "category": "Productivity",
     "brandColor": "#087F72",

@@ -5,6 +5,8 @@ description: 将旧数据平台的接口或报表迁移到新平台时，通过�
 
 # 旧数据平台接口与报表迁移
 
+迁移数据写入时，按[两端字段对照](../development-standards/references/table-mapping.md)核查旧脚本实际投影、分库差异、顺序规则和新表。旧系统展示列及默认值不能代替真实输入。
+
 先把旧平台的 SQL、时区、可见范围和重跑条件对照[开发选型与迁移验收](../development-standards/references/decision-guide.md)。老平台任务编号不能当作新平台资源 ID，旧查询能运行也不保证通过当前 SQL 守卫。
 
 多项关联业务操作或单项高风险操作（含线上删除）先按[任务方案与高风险操作确认](../task-planning/SKILL.md)核对影响并取得明确认可。已批准的同一方案无需逐步重复确认。

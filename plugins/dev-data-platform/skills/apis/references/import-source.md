@@ -1,5 +1,7 @@
 # 定时导入的原始行
 
+**开发接口前**先[逐列比较源表、实际 SQL 输出和目标](../../development-standards/references/table-mapping.md)。有表就核实两端，没有目标就先设计并在获准建表后回读。若只维护来源能力且尚无指定目标，说明已核对的原始输出和待定条件，不声称兼容任何目标。
+
 只对任务的首个来源和 `additionalSources` 使用下列规则。前后接口按自身逻辑执行。导入直接读取 SQL 输出，跳过脚本、字典、合计与缓存，可能包含最终结果隐藏的列。先核对实际列、目标表和授权范围。若业务依赖加工或脱敏后的结果，先解决输出差异，不能直接开放原始行。
 
 目标为 Doris Unique Key 时，按[定时导入目标检查](../../scheduled-tasks/references/import-checks.md)核实完整的同名原始列。存在 `sequenceColumn` 且未明确配置执行机取时时，核对所有来源都能提供非空且不丢精度的顺序值。只在响应脚本中生成该字段无法满足原始行导入。
@@ -36,6 +38,6 @@
 
 仅在功能已部署且逐库授权后启用。`SQL_QUERY` 的 `definitionJSON` 顶层配置 `allowImportSource: true` 和 `importDatabases`，例如 `["orders00","orders01"]`。列表包含接口默认库，精确列出 1 至 32 个不重复库名。连接须为未固定库的 MySQL。先逐库核对可读基础表、字段、参数分支和键冲突。共用表名用不带库的表标识，避免把库名作为 SQL 文本参数。普通接口查询仍使用默认库。授权清单变更须重新发布并核对下游版本。
 
-读取 `scheduled_task_source_contract`。返回 `importDatabases` 时，首个来源和各附加来源均在自己的配置里明确选择一个 `sourceDatabase`。确认是单库接口才省略选库字段。预期多库却读不到清单或工具没有选库字段时，停止并核对环境、发布版本、连接范围和客户端工具签名。逐项省略选库可能重复读取默认库。版本变化后先核对任务，不用当前库以外的限定表名或跨库 UNION 绕过 `namespace_not_allowed`。
+需要分片键时按[分库与参数对应示例](../../development-standards/references/table-mapping.md#把分库身份写入目标)显式输出。读取 `scheduled_task_source_contract`。返回 `importDatabases` 时，首个来源和各附加来源均在自己的配置里明确选择一个 `sourceDatabase`。确认是单库接口才省略选库字段。预期多库却读不到清单或工具没有选库字段时，停止并核对环境、发布版本、连接范围和客户端工具签名。逐项省略选库可能重复读取默认库。版本变化后先核对任务，不用当前库以外的限定表名或跨库 UNION 绕过 `namespace_not_allowed`。
 
 若任务显式指定 `observedMicrosColumn`，该列由 Worker 生成，所有查询均须省略该列，包括大小写变体。此选项不对已有的业务时间顺序列自动生效。

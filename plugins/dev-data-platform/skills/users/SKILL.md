@@ -7,15 +7,27 @@ description: 测试服：维护平台用户、账号状态、角色或密码前�
 
 # 用户与本人密码
 
+先区分平台账号、数据库账号、服务主体及应用 OAuth 连接。这里只维护平台账号。处理登录授权或撤销应用连接见[连接与登录](../connect/SKILL.md)。
+
 查找工具、确认要求或必填参数时，按需查[本模块工具表](references/tools.md)。
 
-仅超级管理员可用 `user_list` 按邮箱关键词、角色和状态分页核对账号。`user_update`、`user_set_active` 没有预期修订字段，按 ID 重读目标和现有权限，遇并发改动先停。服务主体及细粒度报表授权不能用用户角色更新代替。
+用 `identity_me` 核对本人身份。仅超级管理员可用 `user_list` 按邮箱关键词、角色和状态分页核对账号。普通用户无法登录管理端。管理端报表可见性、业务知识目录和服务主体授权各有边界，不能为查看报表擅自提升账号权限。
+
+### 修改现有账号
+
+按 ID 核对邮箱、角色、是否启用、受影响的会话和 OAuth 连接。确认修改内容后使用同一版用户信息，无需再额外发起预检。三个工具的顶层 `expected` 均填本次核对的**旧值**，例如 `{"email":"user@example.test","role":"admin","active":false}`。停用时也须显式传 `false`。
+
+- `user_update` 传 `id`、`expected` 和 `input`。只有 `input` 填拟修改的邮箱、角色。
+- `user_set_active` 的顶层 `active` 填新状态，`expected.active` 仍填当前状态。
+- `user_password_reset` 将 `expected` 同时绑定到原受保护输入，另传 `id` 和 `inputRef`。秘密只在受保护页面填写。
+
+三项都要明确授权后传 `confirmed:true`。服务在原变更事务内核对当前状态。`user_state_conflict` 表示现状已变，重新读取并核实差异。重置密码需重新建立输入。该保护无法识别改后又恢复原值或密码本身的变化。工具签名没有 `expected` 时，先核实服务及客户端版本，不删字段重试。
 
 多项关联业务操作或单项高风险操作（含线上删除）先按[任务方案与高风险操作确认](../task-planning/SKILL.md)核对影响并取得明确认可。已批准的同一方案无需逐步重复确认。
 
 用户工具复用管理页面相同的应用服务规则，以当前账号实时角色授权。修改角色、停用账号或重置密码前核对用户 ID、现有身份和预期变更，说明权限和会话影响并明确确认。发现同名用户、当前账号或最后超级管理员等情况，先核清目标及保护条件。受保护页面只接收秘密，不能替代业务确认。
 
-用户查询及管理只允许超级管理员；两类管理员均可修改本人密码。新增用户先 sensitive_input_begin(action=user_create,target=本次邮箱,context={role:本次super_admin、admin或user})，重置密码用 user_password_reset,target=用户ID；本人改密用 user_password_change,target=空字符串。页面显示目标邮箱和角色；重置密码会从平台读取真实目标用户，本人改密明确显示本人。请用户核对对象与影响后在受保护网页输入，之后将 inputRef 交给对应命令。引用只承载敏感字段，不表示业务操作已完成；查询 inputRef 状态不会返回秘密。
+用户查询及管理只允许超级管理员；两类管理员均可修改本人密码。新增用户先 sensitive_input_begin(action=user_create,target=本次邮箱,context={role:本次super_admin、admin或user})，重置密码用 `sensitive_input_begin(action=user_password_reset,target=用户ID,context={expected:本次确认的旧值})`。本人改密用 user_password_change,target=空字符串。页面显示目标邮箱和角色；重置密码会从平台读取真实目标用户，本人改密明确显示本人。请用户核对对象与影响后在受保护网页输入，之后将 inputRef 交给对应命令。引用只承载敏感字段，不表示业务操作已完成；查询 inputRef 状态不会返回秘密。
 
 邮箱、角色、启停或密码实际发生安全变更时撤销的是被修改用户的会话和 OAuth 连接；修改其他用户不代表当前操作者必然掉线。收到已确认成功即保留成功结果，通知受影响用户按需重连；修改本人导致连接失效时再重新认证，不能让随后 401 覆盖成功。遇到自我禁用/降级、本人管理员重置或最后超级管理员保护时反馈原拒绝。
 

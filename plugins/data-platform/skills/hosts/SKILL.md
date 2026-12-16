@@ -1,9 +1,11 @@
 ---
 name: data-platform-hosts
-description: 通过数据开发平台添加、编辑、移除和查询服务器，或排查 Linux 服务器、数据库及服务故障时使用。
+description: 在数据开发平台管理已接入的主机，查看 Linux 指标、进程、服务和授权文件日志。适用于只读诊断，不提供任意远程命令。
 ---
 
 # 服务器管理与诊断
+
+先按已登记主机、服务名和故障时间窗缩小范围。这里只能读 Agent 提供的诊断和获准文件，不能用作任意终端。数据库查询瓶颈另看[主 Doris 诊断](../doris-diagnosis/SKILL.md)。
 
 查找工具、确认要求或必填参数时，按需查[本模块工具表](references/tools.md)。
 

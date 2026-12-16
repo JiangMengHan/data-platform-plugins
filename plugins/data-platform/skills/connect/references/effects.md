@@ -9,8 +9,14 @@
 | 填写秘密 | `sensitive_input_begin`、`workspace_variable_input_begin` 建立受保护的引用。 | 看到引用、通过测试、获得登录态均不能证明保存、执行或业务授权。 |
 | 分析 SQL | `EXPLAIN_ONLY` 用于计划。`data_api_saved_sql_analysis`、`data_api_sql_analysis`、`data_api_workbench_analysis` 的 `PROFILE` 都需明确授权和 `confirmExecution:true`。 | PROFILE 会真正查询，`sql_console_query_start` 会启动远端读取。只查已有 Doris Profile 用 `doris_query_profile`。 |
 | 查看和恢复 | 只读先用 `doris_operation_get`、`operation_log_get`、`native_read_leases_page`。 | `doris_operation_inspect` 可能修复审计，`native_read_lease_reconcile` 可能回收占用，不能用来满足仅查看的要求。 |
-| 变更草稿或写入 | 先按方案核对对象、修订、预期差异与影响，按实际签名填写。 | 工具表标为“命令·无确认字段”的知识创建与修改、工作空间节点写入、Stream Load 部分步骤、Kafka 建 Topic 和发消息都需要对应授权。Kafka 发送会触发真实下游。 |
+| 变更草稿或写入 | 先按方案核对对象、修订、预期差异与影响，按实际签名填写。 | 工具表标为“命令·无确认字段”的知识创建与修改、工作空间节点写入、Stream Load 部分步骤都需要对应授权。Kafka 建 Topic 和发消息要求 `confirmed:true`，发送会触发真实下游。 |
 | 预览、导出和发送 | 报表面板写绑定、下载凭证、渠道测试、公告发送、重发分别确认。 | `report_panel_execute` 即便 `preview:true` 也可能真实写入。`report_export` 登记意图。`data_export_link` 返回持有即可下载的链接。 |
+
+## 数据库命令
+
+- `sql_console_execute` 和 `doris_sql_execute` 分别按单次会话和管理 SQL 规则处理。`confirmed` 只用于用户已经确认的目标和原文。涉及删除、覆盖、更新、改权限、影响原对象的 DDL、存储过程、多语句或影响不明的通用命令时，先明确环境、影响范围、已批准 SQL 和恢复条件。已确认这些影响后才可按签名同时传 `impactConfirmed:true`。同一批准范围不重复询问。不能默认置真。`sql_impact_confirmation_required` 表示本次欠缺影响确认，不能擅自重提。
+- 普通查询用受控查询入口。临时 MySQL 跨库读取需明确 `readDatabases`，不能由导入授权推导。定时任务按原发布版本和授权范围执行。语法未识别不代表可以自动切换到权限更宽的入口。
+- 工具缺字段时核对服务与插件版本。即使目录中声明支持，也要以本次实际发现和授权为准。带可选 `attemptId` 的命令在首次调用前保存编号，按原工具和本人用 `operation_attempt_get` 核对。核对身份不等于可自动重发。
 
 ## 开始前保存什么
 

@@ -1,13 +1,15 @@
 ---
 name: dev-data-platform-data-etl
-description: 测试服：在数据开发平台配置、预览、启停或删除 Kafka 数据 ETL 任务，核对运行、位点、未知批次及重放风险。
+description: 测试服：在数据开发平台将 Kafka 消息映射、过滤或拆分后写入 Kafka，配置和预览 Bloblang、核对位点及重放风险。写入 Doris 需另外配置消费端。
 ---
 
 **当前环境：测试服。** 只使用 `dev-data-platform` 对应的 MCP 工具，不混用线上插件。日常任务未指定环境时默认测试服。删除、覆盖等操作的环境不明确时先澄清，不能默认执行。
 
 # 数据 ETL
 
-查找工具、确认要求或必填参数时，按需查[本模块工具表](references/tools.md)。
+本模块从 Kafka 读、向 Kafka 写。先核实输入样本代表哪些事件、消费起点、过滤与多输出规则、目标 Topic 和下游契约。要入 Doris 时，另查[消费作业](../doris-imports/SKILL.md)并[按每个路由核对目标结构](../development-standards/references/table-mapping.md)。
+
+查找工具、确认要求或必填参数时，按需查[本模块工具表](references/tools.md)。已收到发送回执但下游缺行时，见[逐段核对](#从-kafka-核对到-doris)。
 
 `data_etl_task_list` 仅列状态，读配置用 `data_etl_task_get`。仅 UTF8，输入和输出 Topic 必须不同。每批 1 至 5000 条输入，等待 0 至 30000 毫秒。用已保存修订预览 1 至 128 条消息，预览输入与输出各限 1 MiB。首次启动后输入 Topic 和 EARLIEST / LATEST 起点固定。`data_etl_run_replay` 从核实的位点创建新运行，可能重复，不能当成任意时间回拨。
 
@@ -44,3 +46,15 @@ description: 测试服：在数据开发平台配置、预览、启停或删除 
 结果未知时，先在 `data_etl_run_get` 核对原运行的 `workerStopped` 和 `pendingBatches`；`pendingHasMore:true` 时通过 `data_etl_run_batches` 分页并核对 `runId`。批次 offset 是十进制字符串，`UNKNOWN_OUTPUT` 表示输出结果待核对，`UNKNOWN_OFFSET` 表示位点提交待核对，`UNKNOWN_TRANSACTION` 表示 Kafka 事务提交或中止待核对。如已获上述核对授权，使用 `data_etl_run_reconcile` 核对原 Kafka 位点；核对使用稳定 OffsetFetch 语义，原运行使用事务时先按原 transactional ID 执行 producer fencing。无法确认、协议不支持稳定位点或超时都保持待核对，不把调用成功当成本地提交事实。不能确认完成时，先确认任务期望状态为 `STOPPED`、旧执行者已停止且 `reconcileRequested=false`。新关联运行使用任务当前修订的转换配置、输出 Topic 和交付模式，不一定与原运行相同；读取并展示新旧版本差异，向用户说明可能重复及输出变化。用户明确接受后，`data_etl_run_replay` 传原运行 `id`、新 `requestId`、任务当前 `revision`、`acknowledgeDuplicates:true` 与 `confirmed:true`。平台核验旧执行者、Topic 身份和消费起点，新消费者加入后还会复核位点；不满足条件则保留待核对。原运行没有批次行时，只要旧执行者已确认停止且位点仍有效，也可在明确接受重复后创建关联的新运行；位点缺位、过期或 Topic 重建可能丢数，不能仅凭接受重复放行。旧运行和异常恢复事实保留原记录，不直接重发旧输出缓冲。新命令响应丢失时仍按其原 `requestId` 查询。
 
 映射校验、转换、资源限制等明确失败按原错误码处理。`data_etl_session_stop_unknown` 表示原 Kafka 客户端停止未确认，先查原运行和进程。输出、位点或事务未确认时分别检查对应范围。已有事务或位点风险未排除前不得重发消息或推进消费位置。
+
+## 从 Kafka 核对到 Doris
+
+只核对授权范围内的原事实。每步记录环境、对象标识、观测时间和证据。遇到缺口就说明最后能确认的环节及下一步所需证据。直连 Routine Load 时跳过 ETL。
+
+1. **Broker 接收**。从发送回执取 Topic、分区和 offset。回执丢失时按 [Kafka 原尝试](../kafka/SKILL.md) 核对。`kafka_topic_offsets` 分别查该分区 EARLIEST 和 LATEST，后者是末尾的下一位置。已超出保留范围或无法确认 Topic 身份时，不能从当前消息推断原事件。
+2. **输入与 ETL**。核实配置的输入、输出 Topic、任务修订和运行 ID。`kafka_group_get` 读取实际输入消费组的 `partitions`，按同一 Topic 和分区核对 `committed`。这是下次读取位置。`data_etl_run_get` 检查消息、过滤和输出计数、异常及心跳。`data_etl_run_batches` 按页核对原运行尚未完成的分区范围，区分输出、位点与事务待确认。没有异常批次不能证明某条消息已写出。新旧修订不同时不得拿当前配置替代原配置。
+3. **输出与下游消费**。一条输入可过滤、生成一条或多条输出。只有业务键或映射保留的来源坐标等证据才能关联输入与输出，禁止跨 Topic 直接比较 offset。核对实际输出 Topic、分区及下游进度。样本可能含未提交记录，不能据此证明事务已提交。`doris_routine_load_list` 按库确认作业 ID、Topic、状态、进度和错误行数，`doris_routine_load_tasks` 核对原作业的任务与事务。进度口径不清时不要套用消费组规则。
+4. **目标可见**。确认多表路由、过滤条件、目标库表、时间窗及唯一键合并规则。用 `doris_sql_query` 按业务键或已保留的来源标识核对最少必要结果。累计写入数量、任务处于 RUNNING、事务已提交均不足以证明某条记录当前可见。
+5. **决定是否恢复**。若只是下游落后，先追踪原位点和任务。若需重放，核实旧执行者、起点、配置变化、重复输出与目标去重能力，取得明确授权后再按原运行的核对与重新消费流程处理。不能自动重发、改位点、停作业或重建。
+
+例如发送回执为分区 2、offset `"105"`，已核实的输入组下一位置仍为 `"102"`。可确认 Broker 已接收，当前组的已提交进度尚未覆盖该消息。不能推断 ETL 尚未读取或目标已入仓。若下一位置变为 `"106"` 但没有输出关联证据，继续核实过滤与输出，仍不能认定 Doris 写入成功。

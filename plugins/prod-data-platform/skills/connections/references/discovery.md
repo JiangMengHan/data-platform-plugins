@@ -1,5 +1,14 @@
 # 连接发现
 
+## 能取得哪些结构证据
+
+- 查列优先用 `connection_columns`。返回字段 `name`、`type`、`nullable`、`key`、`comment`。单表看 `truncated`，批量逐项看 `metadata.truncated`。未截断也不能证明默认表达式、完整复合索引、生成列、字符集或更新规则。MySQL 兼容元数据路径对类型文本有长度上限，长枚举等需另核实。样本无法证明全量取值。
+- `connection_table_ddl` 在 MySQL、MariaDB、ClickHouse 上不可用。Doris 固定 internal 且只返回可安全展示的定义。SQL Server 基础表为合成的部分定义，`complete=false`，不含全部约束、默认值及索引，视图不支持。读取结果时核对 `complete`、`source` 和 `limitations`，不要直接当成完整迁移脚本。
+- SQL Server 查结构可用 `sql_console_metadata`，库、Schema 和对象名单独传。接口、表或权限导致信息不足时，写明缺什么、影响哪个判断，先用其他已授权的结构来源核实。不能把隐藏或缺失信息当成不存在。
+- 用于导入或写接口时，继续[对照两端与最终投影](../../development-standards/references/table-mapping.md)。只查字段时不必读业务行。
+
+## 发现数据库、表和字段
+
 只在需要发现库表时读取本页。业务SQL与接口配置见接口技能。
 
 1. `connection_types({})` 取得数据库类型/能力；`connection_list` 或 `connection_candidates` 取得稳定 `id`。
@@ -10,7 +19,7 @@
 | --- | --- |
 | connection_namespaces | `{"id":"<连接ID>"}` |
 | connection_tables | `{"id":"<连接ID>","object":{"database":"<namespaces[].database>"}}` |
-| connection_columns / connection_table_ddl | `{"id":"<连接ID>","object":{"database":"<数据库>","table":"<tables[].name>"}}` |
+| connection_columns / 支持该引擎时的 connection_table_ddl | `{"id":"<连接ID>","object":{"database":"<数据库>","table":"<tables[].name>"}}` |
 | connection_columns_batch | `{"id":"<连接ID>","database":"<数据库>","tables":["<表一>","<表二>"]}`；最多 8 张已知表 |
 | connection_preview | `{"id":"<连接ID>","object":{"database":"<数据库>","table":"<表>","limit":20}}` |
 
@@ -33,6 +42,25 @@ SQL Server 的视图或计算列可能包含间接执行，单凭本地会话消
 MariaDB 读取停止状态未知时，平台无法可靠识别断线后的原实例，自动核对会保留 `stop_unknown`；原租约及凭据保持占用，可能阻止连接改换或删除。不能仅凭会话列表缺失断定已停止，也不自动重放。
 
 固定数据库的 MySQL、MariaDB 或 Doris 连接，原 `connection_namespaces`、`connection_tables`、`connection_columns` 等元数据工具和 `data_api_workbench_query` 等原受控查询限于该库。独立 SQL 工作台的 `sql_console_query_start` 和 `sql_console_execute` 使用数据库账号权限，可选择账号允许的其他库；前者仍只能执行受限只读查询，后者可执行明确授权的写入和 DDL。连接配置不能替代数据库账号的权限隔离。MySQL、MariaDB、ClickHouse 原始 DDL 可能包含外部连接凭据，当前元数据工具不提供；SQL Server 表只返回不包含默认值的结构摘要，视图 DDL 不提供。Doris 元数据工具仅返回能够证明安全的 DDL。查询分析不返回原始 DDL；不得使用工作台绕开凭据保护。
+
+## 未固定库 MySQL 的一次性跨库查询
+
+先核对用户授权中的实际连接、库和表，读取连接启用状态、`runtimeGeneration` 和未固定库配置。当前工具签名含 `readDatabases` 时，可在 `data_api_workbench_query` 顶层列出本次读取范围。以下示例检查两张订单表的合并结构，ID、代次和库表均须按目标替换。
+
+```json
+{
+  "connectionId": "<已核对的连接 ID>",
+  "expectedRuntimeGeneration": 3,
+  "database": "orders00",
+  "readDatabases": ["orders00", "orders01"],
+  "sql": "SELECT id AS source_id FROM orders00.game_order WHERE 1=0 UNION ALL SELECT id AS source_id FROM orders01.game_order WHERE 1=0 LIMIT 0",
+  "argumentsJSON": "[]"
+}
+```
+
+- 当前库 `database` 必须在清单内。未限定库名的表按当前库解析。最多 256 个精确、不重复库名，不能填通配符、系统库或平台元数据库。数据库账号仍需有权读取全部基础表。任一对象越界、不可读或为视图时整条请求失败。零行结果也检查这些条件。
+- 省略或空数组仍限单库。固定库连接不能借此切换或扩大范围。签名缺少字段或越界时，不自动改用更高权限入口。分析、已发布接口、SQL 导出、写入和定时导入均不继承这个清单。网页上的数据接口只读工作台可选择额外的库，独立 SQL 工作台入口不同。
+- 周期同步应对照[分库导入](../../apis/references/import-source.md)，通过已发布的 `importDatabases` 和逐项 `sourceDatabase` 选择来源。先比较所有分库的字段、精度与业务键，再按库对账。导入授权和一次性跨库查询授权相互独立。
 
 版本用途：
 

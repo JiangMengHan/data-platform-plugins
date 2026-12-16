@@ -1,4 +1,7 @@
+backend/internal/infrastructure/datasource/import_stream.go
 backend/internal/infrastructure/datasource/query.go
+backend/internal/infrastructure/datasource/table_ddl.go
+backend/internal/modules/connection/doris_ddl_receipt.go
 backend/internal/modules/connection/doris_diagnosis.go
 backend/internal/modules/connection/doris_scheduled_job.go
 backend/internal/modules/connection/doris_stream_model.go
@@ -10,6 +13,7 @@ backend/internal/modules/connection/query.go
 backend/internal/modules/connection/read_lease_admin.go
 backend/internal/modules/connection/sql_console.go
 backend/internal/modules/connection/sql_console_queries.go
+backend/internal/modules/connection/table_ddl.go
 backend/internal/modules/dataapi/composite/join.go
 backend/internal/modules/dataapi/composite/model.go
 backend/internal/modules/dataapi/diagnostic/async.go
@@ -30,6 +34,7 @@ backend/internal/modules/dataetl/service.go
 backend/internal/modules/dataexport/adapters/mysql/repository.go
 backend/internal/modules/dataexport/service.go
 backend/internal/modules/dataexport/worker.go
+backend/internal/modules/dataimport/column_issue.go
 backend/internal/modules/dataimport/execute_run.go
 backend/internal/modules/dataimport/scheduled_handler.go
 backend/internal/modules/dataimport/scheduled_sequence.go
@@ -41,6 +46,7 @@ backend/internal/modules/identity/users.go
 backend/internal/modules/kafka/service.go
 backend/internal/modules/knowledge/service.go
 backend/internal/modules/notification/dispatch.go
+backend/internal/modules/notification/preview.go
 backend/internal/modules/notification/service.go
 backend/internal/modules/overview/service.go
 backend/internal/modules/report/definitions.go
@@ -56,6 +62,8 @@ backend/internal/modules/workspace/file_chunks.go
 backend/internal/modules/workspace/model.go
 backend/internal/modules/workspace/runs.go
 backend/internal/shared/executionpolicy/policy.go
+backend/internal/transport/http/routes.go
 backend/internal/transport/mcp/extensions.go
 backend/internal/transport/mcp/hosts.go
 backend/internal/transport/mcp/invocation.go
+frontend/admin/src/router/pages.ts

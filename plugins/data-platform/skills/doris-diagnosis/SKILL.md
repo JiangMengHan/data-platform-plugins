@@ -5,6 +5,8 @@ description: 通过数据开发平台排查主 Doris 的运行中查询、BE 查
 
 # Doris 查询诊断
 
+要看已经发生的查询，先核实主 Doris、时间窗和 Query ID。读取已有 Profile 与[用 PROFILE 实跑接口 SQL](../apis/references/sql-paths.md)影响不同。看平台任务、Worker 和容量用[平台概览](../overview/SKILL.md)。
+
 查找工具、确认要求或必填参数时，按需查[本模块工具表](references/tools.md)。
 
 历史查询单次跨度最多 31 天。`page` 为 1 至 1000，`pageSize` 仅 20、50、100。跨时间段或翻页按 Query ID 核重。缺失历史或 Profile 时先看采集、权限与保留状态，不能据此认定 SQL 未运行。

@@ -6,6 +6,17 @@
 | --- | --- |
 | <img src="plugins/dev-data-platform/assets/icon.png" width="80" alt="测试服插件图标"> | <img src="plugins/prod-data-platform/assets/icon.png" width="80" alt="线上插件图标"> |
 
+## 先根据需求选入口
+
+从[能力选择、操作前责任与网页差异](plugins/data-platform/skills/development-standards/references/decision-guide.md)开始。各技能的工具表同时列出用途、影响和参数。说明适用的版本以当前连接实际提供的能力为准。
+
+| 你要做什么 | 优先查看 |
+|---|---|
+| 开发导入接口、分库搬数、同库写入 | [核对源表、SQL 输出与目标表](plugins/data-platform/skills/development-standards/references/table-mapping.md)及[32 库示例](plugins/data-platform/skills/scheduled-tasks/references/import-checks.md) |
+| 查询、发布接口、报表或下载明细 | [SQL 入口差异](plugins/data-platform/skills/apis/references/sql-paths.md)、[报表](plugins/data-platform/skills/reports/SKILL.md)、[后台导出](plugins/data-platform/skills/data-exports/SKILL.md) |
+| 处理文件、消息、流式入仓 | [Doris 导入](plugins/data-platform/skills/doris-imports/SKILL.md)、[Kafka](plugins/data-platform/skills/kafka/SKILL.md)、[数据 ETL](plugins/data-platform/skills/data-etl/SKILL.md) |
+| 判断权限、诊断故障或核对原操作 | [连接与身份](plugins/data-platform/skills/connect/SKILL.md)、[概览](plugins/data-platform/skills/overview/SKILL.md)、[恢复与回执](plugins/data-platform/skills/recovery/SKILL.md) |
+
 ## 安装与更新
 
 在 Codex 插件界面添加公开的 GitHub 仓库地址、选择 `main`，或使用：
@@ -47,7 +58,7 @@ codex plugin add dev-data-platform@data-platform-private
 插件的 `PreToolUse` 钩子还支持两类受控本地文本文件输入：
 
 - 数据 ETL 创建和更新可用 `transformConfigFile` 传当前工作区内相对路径，代替整段内联 `transformConfig`。两个字段必须二选一；操作须已带 `confirmed:true`，文件限制为 512 KiB。
-- 工作空间可用 `contentFile` 创建或保存单个 UTF-8 文本文件，代替内联 `content`。两个字段必须二选一；草稿写入不要求 `confirmed`，文件限制为 1 MiB 且允许空文件。
+- 工作空间可用 `contentFile` 创建或保存单个 UTF-8 文本文件，代替内联 `content`。两个字段必须二选一；草稿写入不要求 `confirmed`，允许空文件，单个文件最多 10 MiB，实际还受工作空间可用容量和整个请求的 JSON 编码大小限制。
 
 钩子只读取普通文件，拒绝绝对路径、工作区越界、符号链接、无效 UTF-8、NUL 字节和超限文件，并在 MCP 请求发送前把正文写入对应内联字段、删除文件字段。目录、二进制文件、批量文件和 ZIP 不使用此入口。这样正文不会作为模型生成的工具参数进入模型上下文；但正文仍会经过本地 MCP 传输和网络发送到平台，不应将文件当作秘密载体。钩子未启用、未信任或文件无效时不会发送未展开文件参数，平台也会拒绝直接收到的文件字段。
 

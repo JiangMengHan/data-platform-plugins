@@ -1,11 +1,13 @@
 ---
 name: dev-data-platform-doris-scheduled-jobs
-description: 测试服：通过数据开发平台创建、查看和管理 Doris 原生定时 INSERT 作业及其执行记录；适用于一次性或固定间隔的数据导入。
+description: 测试服：由主 Doris 按自身时区执行一次或周期性 INSERT SELECT 时管理原生 Job 与 Task。跨连接搬运原始行用平台定时任务。
 ---
 
 **当前环境：测试服。** 只使用 `dev-data-platform` 对应的 MCP 工具，不混用线上插件。日常任务未指定环境时默认测试服。删除、覆盖等操作的环境不明确时先澄清，不能默认执行。
 
 # Doris 原生定时作业
+
+先确认数据都能由主 Doris 的单条受支持 INSERT SELECT 处理，按[两表对照](../development-standards/references/table-mapping.md)核对列序、写入模型和重跑影响，再核对 Doris 时区。需要平台按多个独立连接读取时选[平台定时任务](../scheduled-tasks/SKILL.md)。
 
 查找工具、确认要求或必填参数时，按需查[本模块工具表](references/tools.md)。
 

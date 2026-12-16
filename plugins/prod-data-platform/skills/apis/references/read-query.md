@@ -72,4 +72,4 @@ MySQL、MariaDB 与 Doris 按 connection_types 声明的各自方言编写；MyS
 
 ## MySQL 查询时间与库范围
 
-新版本只读查询允许 `NOW(6)`、`CURRENT_TIMESTAMP(6)`，精度须为 0 至 6 的单个整数字面量。`CAST(UNIX_TIMESTAMP(CURRENT_TIMESTAMP(6)) * 1000000 AS SIGNED)` 取来源数据库时钟。它不能替代执行机的观测时刻。旧版发布定义保持原语法。工作台、已发布查询与导入的每条 SQL 仍只许访问所选 MySQL 库，零行查询同样受限。多库复用见[导入来源](import-source.md)。
+新版本只读查询允许 `NOW(6)`、`CURRENT_TIMESTAMP(6)`，精度须为 0 至 6 的单个整数字面量。`CAST(UNIX_TIMESTAMP(CURRENT_TIMESTAMP(6)) * 1000000 AS SIGNED)` 取来源数据库时钟。它不能替代执行机的观测时刻。旧版发布定义保持原语法。已发布查询与导入的每条 SQL 仍只许访问所选 MySQL 库。临时工作台仅在未固定库且已明确授权多个库时可用 [readDatabases](sql-paths.md#临时跨库查询)。零行查询同样校验范围。多库复用见[导入来源](import-source.md)。

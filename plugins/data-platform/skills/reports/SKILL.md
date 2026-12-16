@@ -5,6 +5,8 @@ description: 在数据开发平台创建、配置、预览、发布、查询或�
 
 # 数据报表与面板
 
+先分清用户要看当前发布报表、验证保存版、下载文件还是实际写回。核对接口发布版本、筛选值、可见字段和汇总口径。面板写绑定在预览中也能真实提交。`report_export` 只登记意图，要求文件时先比较[后台 SQL 导出](../data-exports/SKILL.md)和报表最终结果。
+
 查找工具、确认要求或必填参数时，按需查[本模块工具表](references/tools.md)。
 
 先用 `report_capabilities` 和 `report_definition_validate` 识别当前服务契约。`report_api_impact` 对每份报表最多展示 200 项问题，核实是否截断、直接依赖和需重绑的任务。普通报表定义上限 1 MiB、参数最多 128 个、绑定 1 至 64 个，面板 `apiIds` 最多 64 个。`report_preview` 的 `publicationId` 填报表保存版本 ID，接口仍采用当前发布版本。`report_query` 使用发布标识。`report_export` 仅登记导出意图，不能当作下载成功。
@@ -19,7 +21,7 @@ description: 在数据开发平台创建、配置、预览、发布、查询或�
 
 固定报表不配置行为、行操作或写入接口。主数据源仅允许已启用、已发布的 `SQL_QUERY`、`JOIN_QUERY`、`UNION_QUERY`；选项源还允许已发布的 `FIXED_DATA`。创建或配置时读取接口当前发布契约，但不要指定接口版本：每次报表查询自动使用接口当前发布版本。在途查询固定本次选定的接口发布版本和调用图，不承诺跨 SQL、数据源或 RAW 缓存属于同一数据库事务时点；接口重发后下一次查询使用新版本。不兼容时修复并保存/发布报表，不回退接口版本或删除用户配置。
 
-`PANEL` 使用独立的 v1 定义，可在管理端和 MCP 配置、预览、发布并查询。两类管理员可在本人明确授权的操作范围内使用面板写绑定，普通用户的逐面板授权尚未实现。`report_panel_execute` 即使设置 `preview:true` 也会实际执行写接口。用户只要求查看或预览时不得调用，写入前核对目标、版本、参数与影响范围。创建或操作面板前读取[面板配置和操作](references/panel-draft.md)及[运行时与 HTML 示例](references/panel-runtime.md)，并先检查 `report_capabilities`。生成或修改面板界面时还须读取[面板界面与表单默认规则](references/panel-ui.md)：默认使用 Element Plus、按报表样式组织标题和筛选区，并为每个表格和图表提供数据导出；用户明确提出其他界面要求时以用户要求为准。
+`PANEL` 使用独立的 v1 定义，可在管理端和 MCP 配置、预览、发布并查询。两类管理员可在本人明确授权的操作范围内使用面板写绑定，普通用户的逐面板授权尚未实现。`report_panel_execute` 即使设置 `preview:true` 也会实际执行写接口。该参数仅用于选择面板保存版本。用户只要求查看或预览时不得调用，写入前核对目标、版本、参数与影响范围。创建或操作面板前读取[面板配置和操作](references/panel-draft.md)及[运行时与 HTML 示例](references/panel-runtime.md)，并先检查 `report_capabilities`。生成或修改面板界面时还须读取[面板界面与表单默认规则](references/panel-ui.md)：默认使用 Element Plus、按报表样式组织标题和筛选区，并为每个表格和图表提供数据导出；用户明确提出其他界面要求时以用户要求为准。
 
 先按任务读取参考：
 

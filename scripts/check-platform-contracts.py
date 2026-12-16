@@ -105,29 +105,43 @@ def effect(name, tool):
         if tool["confirmation"] == "always":
             if "confirmed" not in tool["schema"].get("required", []):
                 raise ValueError("missing command confirmation: " + name)
-            return "命令·确认"
+            return "命令·确认影响" if "impactConfirmed" in fields else "命令·确认"
         if tool["confirmation"] != "none" or "confirmed" in fields:
             raise ValueError("unreviewed confirmation: " + name)
         return "命令·无确认字段"
     if "confirmed" in fields:
-        if name != "ssh_bastion_test_draft" or "confirmed" not in tool["schema"].get("required", []):
+        if name != "ssh_bastion_test_draft" or tool["confirmation"] != "always" or tool["readOnly"] or "confirmed" not in tool["schema"].get("required", []):
             raise ValueError("unreviewed query confirmation: " + name)
         return "测试·确认指纹并消费引用"
     if tool["confirmation"] == "profile" and "confirmExecution" not in fields:
         raise ValueError("missing profile confirmation: " + name)
     if "confirmExecution" in fields:
+        if tool["confirmation"] != "profile" or tool["readOnly"]:
+            raise ValueError("incorrect PROFILE policy: " + name)
         return "分析·实跑须确认"
     if not tool["readOnly"] and name not in SPECIAL:
         raise ValueError("unreviewed operational query: " + name)
     return SPECIAL.get(name, "查询")
 
 
+def tool_purpose(name, tool):
+    # Keep the authoritative purpose alongside each signature. Escape text as a
+    # single table cell, including pipes inside SQL and Markdown link syntax.
+    description = " ".join(tool["description"].split())
+    if not description:
+        raise ValueError("missing tool description: " + name)
+    if name == "connection_table_ddl":
+        description += " Doris 仅 internal 且受回显限制。SQL Server 基础表仅合成部分定义。MySQL、MariaDB、ClickHouse 请改查字段。"
+    return (description.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+            .replace("|", "&#124;").replace("[", "&#91;").replace("]", "&#93;").replace(chr(96), "&#96;"))
+
+
 def index_text(rows):
     lines = [
-        "# 工具参数速查", "",
-        "按工具全名定位。表内为源码声明的根字段，空格分隔。嵌套结构、互斥或按条件必填项看本次工具签名和该技能流程。部署缺少工具或字段时停止依赖它的步骤，不擅自删参数。", "",
-        "命令·确认和确认指纹的测试须在本人明确认可本次操作后传 `confirmed: true`。无确认字段仍需相应授权。查询可能执行 SQL、读取敏感结果或消耗资源。`PROFILE` 须明确同意并传 `confirmExecution: true`。", "",
-        "| 工具 | 行为 | 声明必填 | 其他根字段 |", "|---|---|---|---|",
+        "# 工具用途、限制与参数", "",
+        "先按用途选工具，再核对影响和参数。表内为源码声明的根字段，空格分隔。嵌套结构、互斥或按条件必填项看本次工具签名和该技能流程。部署缺少工具或字段时停止依赖它的步骤，不擅自删参数。", "",
+        "命令·确认、命令·确认影响和确认指纹的测试须在本人明确认可本次操作后传 `confirmed: true`。标为确认影响的工具遇危险操作还须明确授权并传 `impactConfirmed: true`。无确认字段仍需相应授权。查询可能执行 SQL、读取敏感结果或消耗资源。`PROFILE` 须明确同意并传 `confirmExecution: true`。", "",
+        "| 工具 | 行为 | 用途与限制 | 声明必填 | 其他根字段 |", "|---|---|---|---|---|",
     ]
     for name, tool in sorted(rows):
         schema = tool["schema"]
@@ -135,7 +149,7 @@ def index_text(rows):
         others = sorted(set(schema["properties"]) - set(required))
         def show(names):
             return " ".join("`" + x + "`" for x in names) or "—"
-        lines.append(f"| `{name}` | {effect(name, tool)} | {show(required)} | {show(others)} |")
+        lines.append(f"| `{name}` | {effect(name, tool)} | {tool_purpose(name, tool)} | {show(required)} | {show(others)} |")
     return "\n".join(lines) + "\n"
 
 
@@ -149,8 +163,8 @@ def sql_reference(sql):
     engines = {"mysql": "MySQL", "mariadb": "MariaDB", "sqlserver": "SQL Server", "clickhouse": "ClickHouse", "doris": "Doris"}
     for section in ["common", "admin"]:
         if section == "admin":
-            lines.extend(["", "## 仅 Doris 管理查询额外识别", "",
-                          "通过 `doris_sql_query` 的管理 SELECT 特例。`data_api_workbench_query`、普通 SQL 查询接口和定时导入不继承这些扩展。", "",
+            lines.extend(["", "## Doris 管理查询的专用规则", "",
+                          "管理 SELECT 需经过管理语句审查。部分数据分析函数在新版普通只读查询中也可用，见下文分方言扩展。不要把管理会话函数用于普通发布接口。", "",
                           "| 管理函数 | 参数数 | 适用方言 |", "|---|---|---|"])
         for name, item in sorted(sql[section].items()):
             lo, hi = item["min"], item["max"]
@@ -158,11 +172,20 @@ def sql_reference(sql):
             ds = item["dialects"]
             label = "Doris 管理" if section == "admin" else "五种" if not ds or set(ds) == set(engines) else "、".join(engines[d] for d in ds)
             lines.append(f"| `{name}` | {count} | {label} |")
+    lines.extend(["", f"## 普通只读扩展（{sql['contract']}）", "",
+                  "以下名称由当前只读守卫识别，扩展函数参数由数据库结合实际方言校验。危险函数、未知 UDF 和不支持的调用形态仍会被阻止。不能据此推定 DML、旧发布或外部数据库一定支持。", ""])
+    for key, name in engines.items():
+        functions = sql["extended"][key]
+        lines.extend(["### " + name, ""])
+        for aggregate, label in [(False, "标量"), (True, "聚合")]:
+            values = sorted(k for k, v in functions.items() if v == aggregate)
+            if values:
+                lines.extend([label + "　" + "、".join("`" + f + "`" for f in values), ""])
     lines.extend(["", "## Doris 管理查询可核对的变量", "",
                   "使用 `SHOW VARIABLES LIKE '变量名'` 精确指定，返回名仍由服务核验。", "",
                   "、".join("`" + k + "`" for k, v in sorted(sql["variables"].items()) if v), ""])
     lines.extend(["## 内部表建表语句回显的属性名", "",
-                  "仅用于审查 SHOW CREATE TABLE 返回的属性名。此表不能证明写入该属性会获准。建表语法、属性值、表模型和敏感信息另行核验。`partition.retention_count` 的值仅允许可选负号及十进制整数。新版本附加的未登记属性可能阻止安全回显，并影响依赖该回显的导入预检。", "",
+                  "仅用于审查 SHOW CREATE TABLE 返回的属性名。此表不能证明写入该属性会获准。建表语法、属性值、表模型和敏感信息另行核验。`partition.retention_count` 的值仅允许可选负号及十进制整数。未登记属性可能阻止完整 DDL 回显。导入只使用受控的必要结构信息，关键语义无法确认时仍会拒绝。", "",
                   "、".join("`" + key + "`" for key in sql["properties"]), ""])
     return "\n".join(lines)
 

@@ -33,7 +33,7 @@ MAPPINGS = {
         "parent": None,
         "source": "contentFile",
         "target": "content",
-        "max_bytes": 1 << 20,
+        "max_bytes": 10 << 20,
         "allow_empty": True,
         "require_confirmed": False,
         "label": "工作空间文件",
@@ -42,7 +42,7 @@ MAPPINGS = {
         "parent": None,
         "source": "contentFile",
         "target": "content",
-        "max_bytes": 1 << 20,
+        "max_bytes": 10 << 20,
         "allow_empty": True,
         "require_confirmed": False,
         "label": "工作空间文件",
@@ -81,7 +81,7 @@ def read_workspace_file(cwd: object, raw_path: str, max_bytes: int, allow_empty:
     if candidate.is_absolute():
         raise ValueError("只接受当前工作区内的相对路径")
     candidate = root / candidate
-    if candidate.is_symlink():
+    if candidate.is_symlink() or any(p.is_symlink() for p in candidate.parents if p.is_relative_to(root)):
         raise ValueError("不允许引用符号链接")
     if not candidate.exists():
         raise ValueError("文件不存在")
@@ -161,6 +161,13 @@ def handle_pre_tool_use(event: dict) -> dict:
     updated_parent = updated if parent_key is None else updated[parent_key]
     updated_parent[target] = content
     del updated_parent[source]
+    # Include local argument escaping and the minimum tools/call wrapper.
+    # The actual transport may add headers or enforce a smaller limit.
+    if source == "contentFile":
+        request = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": tool_name, "arguments": updated}}
+        size = len(json.dumps(request, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
+        if size > 16 << 20:
+            return deny(f"文本展开后的 JSON 请求至少 {size} 字节，超过默认上限 16 MiB。请核对大小，必要时使用现有 Base64 文件入口。")
     root = Path(event["cwd"]).resolve(strict=True)
     relative = resolved.relative_to(root).as_posix()
     return {

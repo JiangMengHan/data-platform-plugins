@@ -7,6 +7,8 @@ description: 线上：在数据开发平台管理企业微信 Webhook 与邮件�
 
 # 通知中心
 
+先判断是配置任务通知、主动公告、测试渠道还是重新投递。核对收件范围、版本、正文和外发授权，配置成功不代表消息已发出。渠道接受也不证明个人已读。公告工具没有附件字段，不能代替[报表文件交付](../reports/references/workflows.md#导出时先确定交付物)。
+
 查找工具、确认要求或必填参数时，按需查[本模块工具表](references/tools.md)。
 
 公告标题最多 200 个字符，正文最多 32000 字节。指定邮件组和 Webhook 各最多 20 个，收件用户并集最多 500 人。发送前用 `notification_announcement_preview`，重发前用 `notification_delivery_resend_preview`。发送时传 `audienceToken`，重发时传 `previewToken` 绑定经确认的目标，发生变化就重新核对。渠道测试也会真实外发。
@@ -35,19 +37,19 @@ description: 线上：在数据开发平台管理企业微信 Webhook 与邮件�
 
 ## 系统公告
 
-`notification_announcement_send` 顶层传新的 32 位小写十六进制 `requestId`（同时作为公告 ID）、`confirmed:true` 和 `input`。受理后异步投递，用公告 ID 查看各投递状态；响应未知先按原公告 ID 核对，不直接重发。`input` 包含：
-
-- `title`、`content`、`contentType`（`TEXT` / `HTML`）。
-- `recipientScope`：`ALL_USERS`（平台全部启用用户，邮件密送）或 `EMAIL_GROUPS`（配合 `emailGroupIds`）；两种范围去重后的收件人总数均为 1–500 人。
-- `webhookChannelIds`：可选，同时发送企业微信。正文原样进入投递，HTML 不自动转纯文本；按渠道配置发送 text 或 markdown_v2，分别最多 2048 或 4096 字节，超长会截断。
-
-发送前先使用 `notification_announcement_preview`，`input` 传相同的 `recipientScope`、`emailGroupIds`、`webhookChannelIds`，向用户确认最终标题、正文、范围、人数与渠道。预览令牌不绑定正文，正文变化后也须重新确认。预览不发送消息或返回收件人地址。把返回的 `audienceToken` 原样用于 `notification_announcement_send`，平台在受理时复核当前用户、收件人集合和渠道修订。渠道或用户目录变化、服务重启后需重新预览，不能猜测令牌或复用旧确认。使用令牌的投递固定渠道修订；派发前修订已变化时标记失败且不发送，匹配时使用已核对的渠道快照；邮件收件人使用受理时快照。未传令牌的旧调用保持原有派发行为。公告正文与收件人明细不进入审计；不要将密码、令牌或敏感凭据写入公告。需要筛选历史时优先 `notification_announcement_summaries`，正文按需使用 `notification_announcement_get`；原 `notification_announcement_list` 仍返回完整历史。
+1. 先生成 32 位小写十六进制随机 `requestId`，同时用作公告 ID。调用 `notification_announcement_preview` 时传 `requestId` 和完整 `input`。预览不会发送或返回邮箱地址。
+2. `input` 填 `title`、`content`、`contentType`（`TEXT` 或 `HTML`）、`recipientScope`。`ALL_USERS` 邮件密送全部启用用户，`EMAIL_GROUPS` 必须提供 `emailGroupIds`。收件人并集为 1 至 500 人。`webhookChannelIds` 可同时发送企业微信。HTML 不自动转纯文本。按渠道设置，企业微信 text 最多 2048 字节，markdown_v2 最多 4096 字节。`notification_body_limit` 需明确调整正文或目标，不能自行截断。
+3. 向用户说明最终标题、正文、收件范围、人数、渠道及提醒所有人的影响。同一方案已明确认可时不重复询问。调用 `notification_announcement_send`，顶层传预览时的 `requestId`、完整的相同 `input`、返回的 `audienceToken` 和 `confirmed:true`。没有相应令牌不得提交。
+4. 预览令牌绑定本人、请求编号、正文、标题、格式、收件人集合及渠道修订。`notification_preview_conflict` 或服务重启后先重新预览，内容或目标发生变化才重新确认。派发前渠道修订已变时会失败，不会改发新地址。历史已受理投递沿用原回执和绑定方式。
+5. 受理后异步投递。查历史先用 `notification_announcement_summaries`，按需用 `notification_announcement_get` 读取公告。`notification_announcement_list` 仍返回完整历史。响应未知只用原公告 ID 核对，不重放。不要将密码、令牌或敏感凭据写入公告。
 
 ## 投递记录与重发
 
 `notification_delivery_list` 可按 `status`、`channelType`、`eventType`、`sourceType`、`sourceId`、`from`、`to` 筛选；核对单条公告传 `sourceType=ANNOUNCEMENT` 和公告 ID 作为 `sourceId`。`notification_delivery_get` 读取安全正文。状态含义：`PENDING` 待发送、`SENDING` 发送中、`SUCCEEDED` 成功、`FAILED` 明确失败、`UNKNOWN` 结果待核对。列表不返回收件人地址明细。
 
-只有 `FAILED` 或 `UNKNOWN` 可以人工重发。先调用 `notification_delivery_resend_preview` 查看原投递人数、当前人数及新增/移除人数，结果不包含地址；向用户解释重发目标和可能产生重复。邮件重发使用原投递收件人快照，即使邮件组成员后来变化。确认后 `notification_delivery_resend` 传投递 `id`、新的稳定 `requestId`、预览的 `previewToken` 和 `confirmed:true`；目标变化时重新预览。使用令牌的重发固定渠道修订，派发前已变化则失败并且不发送，匹配时使用已核对的快照；未传令牌的旧重发仍使用实际派发时的渠道。新投递保留原记录；未知结果先核对渠道与企业微信/邮件侧记录，不直接重发。
+只有 `FAILED` 和 `UNKNOWN` 可以人工重发。先核对渠道侧记录，向用户说明可能产生重复消息。生成新的稳定 `requestId` 作为新投递 ID，将原投递 `id` 和新 `requestId` 一同传给 `notification_delivery_resend_preview`，核对原收件人数、当前人数及差异。邮件重发沿用原投递的收件人快照。企业微信使用预览确认的当前渠道地址，地址可能已与原发送时不同。
+
+明确授权后 `notification_delivery_resend` 须传相同 `id`、`requestId`、返回的 `previewToken` 和 `confirmed:true`。目标改变后重新预览并确认。新投递保留原记录。响应丢失时通过 `notification_delivery_get` 查新投递 ID 和 `resendOf`，不再次重发。
 
 ## 限制
 

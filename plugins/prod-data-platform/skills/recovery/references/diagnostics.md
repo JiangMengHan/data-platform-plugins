@@ -6,9 +6,16 @@
 
 先按资源/运行的稳定身份定位执行日志或Trace，再读取详情。`data_api_query_logs` 可使用 `apiId`、`versionId`、`traceId`、`status` 精确筛选；定位时使用 `summaryOnly:true`，将列表项 `id` 作为 `logId` 传给 `data_api_query_log_get` 读取详情；未传 from/to 时默认查询最近七天，实际保留期以服务配置为准。from/to使用含时区RFC3339时间，例如2026-10-29T00:00:00+08:00，不能只传日期；统一操作日志用filter对象传分页、时间、操作者ID和模块，不把筛选放根级。operationId关联审计，不替代命令幂等UUID。
 
-日志与Trace是安全摘要。正文不可用时报告边界，不通过其他工具拼出SQL、原始请求或秘密。查询失败不会因此产生操作审计。
+## 日志的覆盖范围
 
-`data_api_query_log_get` 的实际 SQL 阶段可能有 `nativeState`：`not_started` 表示驱动判断未开始，`stopped` 表示驱动确认停止，`stop_unknown` 表示停止状态不明。该字段是当次驱动观测，不保证所有间接执行已结束；缺失可能是历史记录、缓存命中或诊断未记录，不能推断已停止。Trace 是不含阶段的摘要，需要按节点日志 ID 查询详情。日志异步尽力记录，队列满等情况可能丢失，FIXED_DATA 不进入此日志链；缺记录不能证明没有执行。检查 Trace 的 `truncated`、`retainedFrom`、`missingParentRunIds` 和 `treeIssues`，不能把截断、过期或缺失的节点当作完整调用树。
+接口日志只记录脱敏摘要。异步队列满、写入失败、超出保留期都可能查不到记录，`FIXED_DATA` 不进入该日志。查不到时报告「未取得诊断证据」，不能断言没有执行或重跑。不要拼取 SQL、原始参数或秘密。查询失败不会因此产生操作审计。
+
+- 列表、详情及 `data_api_query_trace` 的节点可有 `detailCoverage.parameter` 与 `detailCoverage.stage`。分别读 `total`、`retained`、`omitted` 和 `truncated`。参数摘要最多 200 项，阶段最多 64 项。`overLimit` 统计超过项数预算的数量，`longName` 统计超过 128 字符的参数名，`undeclared` 只统计未声明的输入键，不记录键名。旧记录缺少覆盖数据时说明范围未知。
+- 例如参数为 201 项，保留 200 项、`overLimit=1` 时，只省略一项参数摘要。执行状态和 FINAL 仍按原回执判断，不能据此推断业务结果截断。
+- Trace 最外层的 `truncated` 只指调用节点列表。另看 `retainedFrom`、`observedAt`、`missingParentRunIds` 和 `treeIssues`。即使列表未截断也不保证记录了所有节点。需看实际阶段时将节点 `id` 传给 `data_api_query_log_get` 的 `logId`。
+- SQL 阶段 `nativeState` 是驱动观测。`not_started` 表示驱动判断未开始，`stopped` 表示驱动确认停止，`stop_unknown` 表示停止状态不明。字段缺失或阶段省略均不能证明已停止。普通接口未建立工作台查询的持久租约，按[工作台原查询](../../connections/references/sql-console.md)核对时不要混用编号。
+
+## RAW 缓存
 
 RAW缓存是源结果，不是经过transform/lookup/summary的当前FINAL。先列条目与安全元数据；用户明确需要内容时才用受控内容入口。删除和失效按各工具确认及版本契约，当前没有专用预热工具，不将清缓存作为重试未知写入的步骤。SQL_QUERY缓存配置最小NONE，DURATION用`{"strategy":"DURATION","durationSeconds":60}`；其他策略须依当前已提供定义配置，不猜字段。
 

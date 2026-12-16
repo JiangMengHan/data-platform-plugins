@@ -33,10 +33,28 @@ class ContractTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             contracts.group("future_module_write")
 
-    def test_execution_effect_is_not_inferred_from_kind_alone(self):
+    def test_tool_purpose_stays_with_its_signature(self):
         row = {"kind": "query", "readOnly": True, "confirmation": "none",
+               "schema": {"properties": {"id": {}, "page": {}}, "required": ["id"]},
+               "description": "查询版本 | 当前值\n[说明](a.md) <历史>"}
+        table = contracts.index_text([("data_api_get", row)])
+        entry, = [line for line in table.splitlines() if line.startswith("| `data_api_get`")]
+        name, effect, purpose, required, optional = [s.strip() for s in entry.strip("|").split("|")]
+        self.assertEqual((name, effect, required, optional), ("`data_api_get`", "查询", "`id`", "`page`"))
+        self.assertIn("查询版本", purpose)
+        self.assertNotIn("[说明](", purpose)
+        self.assertNotIn("<历史>", purpose)
+        with self.assertRaisesRegex(ValueError, "missing tool description"):
+            contracts.index_text([("data_api_get", dict(row, description=" "))])
+
+    def test_execution_effect_is_not_inferred_from_kind_alone(self):
+        row = {"kind": "query", "readOnly": False, "confirmation": "profile",
                "schema": {"properties": {"confirmExecution": {}}}}
         self.assertIn("实跑", contracts.effect("data_api_saved_sql_analysis", row))
+        row["readOnly"] = True
+        with self.assertRaises(ValueError):
+            contracts.effect("data_api_saved_sql_analysis", row)
+        row.update(readOnly=False, confirmation="always")
         row["schema"] = {"properties": {"confirmed": {}}, "required": ["confirmed"]}
         self.assertIn("指纹", contracts.effect("ssh_bastion_test_draft", row))
         with self.assertRaises(ValueError):
@@ -45,8 +63,8 @@ class ContractTests(unittest.TestCase):
         row["readOnly"] = False
         with self.assertRaises(ValueError):
             contracts.effect("future_query", row)
-        row.update(kind="command")
-        self.assertIn("无确认字段", contracts.effect("kafka_message_send", row))
+        row.update(kind="command", confirmation="none")
+        self.assertIn("无确认字段", contracts.effect("knowledge_patch", row))
         row["confirmation"] = "always"
         with self.assertRaises(ValueError):
             contracts.effect("future_write", row)
@@ -208,6 +226,44 @@ class PluginEnvironmentTest(unittest.TestCase):
                 with self.subTest(plugin=plugin, skill=skill):
                     entry = package[f"skills/{skill}/SKILL.md"].decode()
                     self.assertIn("](../development-standards/SKILL.md#定时任务选型)", entry)
+
+    def test_each_module_is_reachable_from_the_decision_guide(self):
+        for plugin in sync.ENVIRONMENTS:
+            package = sync.generated_files(plugin)
+            path = "skills/development-standards/references/decision-guide.md"
+            guide = package[path].decode()
+            folders = {p.split("/")[1] for p in package if p.endswith("/SKILL.md")}
+            found = {"development-standards"}
+            for target in re.findall(r"\]\(([^)]+)\)", guide):
+                resolved = posixpath.normpath(posixpath.join(posixpath.dirname(path), target.split("#")[0]))
+                if resolved.startswith("skills/"):
+                    self.assertIn(resolved, package)
+                    found.add(resolved.split("/")[1])
+            self.assertEqual(found, folders, plugin)
+
+    def test_shard_example_keeps_selection_and_identity_separate(self):
+        for plugin in sync.ENVIRONMENTS:
+            with self.subTest(plugin=plugin):
+                package = sync.generated_files(plugin)
+                directory = "skills/development-standards/references/"
+                page = package[directory + "table-mapping.md"].decode()
+                examples = [json.loads(x) for x in re.findall(r"```json\n(.*?)\n```", page, re.DOTALL)]
+                first, = (x for x in examples if "additionalSources" in x)
+                steps = [first, *first["additionalSources"]]
+                pairs = {}
+                for step in steps:
+                    self.assertEqual(step["apiId"], first["apiId"])
+                    self.assertNotIn("sourceDatabase", step["params"])
+                    parameter = step["params"]["shardId"]
+                    self.assertEqual(parameter["source"], "STATIC")
+                    pairs[step["sourceDatabase"]] = json.loads(parameter["valueJSON"])
+                self.assertEqual(len(pairs), len(steps))
+                self.assertEqual(len(set(pairs.values())), len(steps))
+                self.assertTrue(all(type(x) is int for x in pairs.values()))
+                self.assertIn("#{shardId}", page)
+                for skill in ("apis", "scheduled-tasks", "doris-imports", "doris-scheduled-jobs", "doris-tables"):
+                    entry = package[f"skills/{skill}/SKILL.md"].decode()
+                    self.assertIn("../development-standards/references/table-mapping.md", entry)
 
     def test_import_check_example_uses_raw_names_without_writes(self):
         for plugin in sync.ENVIRONMENTS:
@@ -575,10 +631,10 @@ class LocalFileInputHookTest(unittest.TestCase):
                     self.assertNotIn("confirmed", output["updatedInput"])
                     self.assertNotIn(content, output["permissionDecisionReason"])
 
-    def test_workspace_empty_file_and_one_mib_limit(self):
+    def test_workspace_empty_file_and_ten_mib_limit(self):
         (self.workspace / "empty.py").touch()
-        (self.workspace / "limit.py").write_bytes(b"x" * (1 << 20))
-        (self.workspace / "oversized.py").write_bytes(b"x" * ((1 << 20) + 1))
+        (self.workspace / "limit.py").write_bytes(b"x" * (10 << 20))
+        (self.workspace / "oversized.py").write_bytes(b"x" * ((10 << 20) + 1))
         for tool in ("workspace_node_create", "workspace_node_save"):
             with self.subTest(tool=tool):
                 empty = self.invoke("dev-data-platform", tool, self.workspace_input(tool, file="empty.py"))
@@ -586,10 +642,34 @@ class LocalFileInputHookTest(unittest.TestCase):
 
                 limit = self.invoke("dev-data-platform", tool, self.workspace_input(tool, file="limit.py"))
                 self.assertEqual(limit["hookSpecificOutput"]["permissionDecision"], "allow")
-                self.assertEqual(len(limit["hookSpecificOutput"]["updatedInput"]["content"]), 1 << 20)
+                self.assertEqual(len(limit["hookSpecificOutput"]["updatedInput"]["content"]), 10 << 20)
 
                 oversized = self.invoke("dev-data-platform", tool, self.workspace_input(tool, file="oversized.py"))
                 self.assertEqual(oversized["hookSpecificOutput"]["permissionDecision"], "deny")
+
+    def test_workspace_rejects_oversized_encoded_body_without_echo(self):
+        (self.workspace / "escaped.py").write_bytes(b"NO_ECHO" + b"\n" * (8 << 20))
+        tool = "workspace_node_save"
+        reply = self.invoke("dev-data-platform", tool, self.workspace_input(tool, file="escaped.py"))
+        self.assertEqual(reply["hookSpecificOutput"]["permissionDecision"], "deny")
+        self.assertNotIn("NO_ECHO", json.dumps(reply))
+
+    def test_workspace_two_mib_text_and_symlinked_parent(self):
+        folder = self.workspace / "files"
+        folder.mkdir()
+        body = "a" * ((2 << 20) - 6) + "中文"
+        (folder / "sample.txt").write_text(body, encoding="utf-8")
+        for tool in ("workspace_node_create", "workspace_node_save"):
+            output = self.invoke("dev-data-platform", tool, self.workspace_input(tool, file="files/sample.txt"))["hookSpecificOutput"]
+            self.assertEqual(output["updatedInput"]["content"], body)
+            self.assertNotIn("contentFile", output["updatedInput"])
+        try:
+            (self.workspace / "alias").symlink_to(folder, target_is_directory=True)
+        except OSError:
+            return
+        tool = "workspace_node_save"
+        output = self.invoke("prod-data-platform", tool, self.workspace_input(tool, file="alias/sample.txt"))
+        self.assertEqual(output["hookSpecificOutput"]["permissionDecision"], "deny")
 
     def test_workspace_rejects_directory_conflicts_and_unsafe_files(self):
         outside = Path(self.temp.name) / "outside.py"

@@ -1,5 +1,7 @@
 # SQL 直接写入
 
+编写写接口前先按[两表字段与投影检查](../../development-standards/references/table-mapping.md)核实实际类型、列序、必填项、键和重复写入语义。INSERT 的显式目标列按位置接收 SELECT 表达式，不能只比较别名集合。纯 UPDATE 或 DELETE 重点核对受影响对象、过滤范围和恢复方式。`data_api_saved_sql_debug` 只面向查询接口。只读验证时，可在授权范围内单独检查等价 SELECT 的投影或命中范围，不能据此确认写权限、约束和提交效果。
+
 同库搬数或汇总加工能在执行库内完成时，按[定时任务选型](../../development-standards/SKILL.md#定时任务选型)优先用单条受控 `INSERT INTO … SELECT …`，显式列出字段和业务范围。周期性执行或按顺序运行多个已发布写入接口，使用[定时任务的接口执行](../../scheduled-tasks/SKILL.md)。后台写入按原任务运行和步骤核对。
 
 只在用户明确要求写入时读取本页。SQL_EXECUTE仅允许已配置的INSERT/UPDATE/DELETE；不能使用它建表、建库或执行任意HTTP动作。数据库夹具缺失时明确说明，不修改现有业务表来迁就测试。

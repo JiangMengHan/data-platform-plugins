@@ -4,17 +4,17 @@
 
 | 原命令 | 响应丢失时优先查询 |
 | --- | --- |
-| 支持可选 `attemptId` 的命令，如知识删除、部分创建、复制、缓存变更和数据导出创建 | `operation_attempt_get` 传原 `tool`、原 `attemptId` 和已知的结果 `resourceId`。复制目标未知时省略，不填源 ID。 |
+| 支持可选 `attemptId` 的命令，如连接维护、运行环境、接口保存与发布、通知渠道、报表、Kafka 建 Topic 或发消息、知识、缓存和数据导出 | `operation_attempt_get` 传原 `tool`、原 `attemptId` 和已知的结果 `resourceId`。复制目标未知时省略，不填源 ID。 |
 | 工作空间、草稿节点、发布或恢复 | `workspace_request_get` 传原动作和 `requestId`。变量用 `workspace_variable_request_get`，运行、停止及运行文件删除用 `workspace_run_request_get`，后两者另需原 `workspaceId`。 |
 | 定时任务、ETL、主机管理 | 分别用 `scheduled_task_request_get`（原完整动作和 `requestId`）、`data_etl_request_get` 或 `host_command_get`（原 `requestId`）。核对返回目标、动作和关联运行。 |
-| 定时导入 | 受理后查 `scheduled_task_run_get` 和 `scheduled_task_import_evidence`。按步骤、目标批次统计和错误原因报告，前后置接口的影响单列。明确失败直接处理配置。未知时只核对原事务及原请求，人工解除阻塞须另获授权。 |
-| 接口执行任务 | 用 `scheduled_task_run_get`、`scheduled_task_api_steps` 查看后台运行及步骤，获准后用 `scheduled_task_run_reconcile` 核对原事实。人工解除阻塞的原动作是 `scheduled_task.api_acknowledge`。已成功步骤可能生效，不自动重放。 |
+| 定时导入 | 受理后查 `scheduled_task_run_get` 和 `scheduled_task_import_evidence`。先看 `interruption` 和原步骤，再查全量批次计数及各页回执，区分失败前已提交、待可见、已放弃和回执未知。前后置接口的影响单列。未知时只核对原事务及原请求，人工解除阻塞须另获授权。 |
+| 接口执行任务 | 用 `scheduled_task_run_get`、`scheduled_task_api_steps` 按 `interruption` 和各步 `requestId`、`operationId` 追查中断点。已跳过的步骤和结果未知的步骤分别报告。获准后用 `scheduled_task_run_reconcile` 核对原事实。人工解除阻塞的原动作是 `scheduled_task.api_acknowledge`。已成功步骤可能生效，不自动重放。 |
 | SQL 工作台执行、写接口、面板写绑定 | 按原 `attemptId` 分别查 `sql_console_attempt_get`、`data_api_sql_attempt_get`、`report_panel_attempt`，带齐原连接、接口或面板版本及绑定。 |
 | Doris SQL、Routine Load 控制作业、定时 Job | 用原连接及 `attemptId` 分别查 `doris_sql_attempt_get`、`doris_routine_load_attempt_get`、`doris_scheduled_job_attempt_get`。定时 Job 另传完整审计动作。有操作号先查领域命令 `doris_operation_get({operationId})` 和审计 `operation_log_get({id:operationId})`。发送前拒绝可能尚未建立领域命令。原回执 `effect=not_applied` 可确认本次未生效，单凭未查到记录不能判断。`doris_operation_inspect` 可能修复审计，先核对授权。 |
 | Stream Load、报表导出登记 | 按各自协议查 `doris_stream_load_get` 或 `report_export_evidence`。预留上传不表示导入，登记导出不表示文件已保存。 |
 | 公告与投递 | 按[通知中心](../../notifications/SKILL.md)核对公告 ID、投递状态及原目标。重发可能重复，须重新预览并明确确认。 |
 
-没有可用尝试编号或专用入口时，例如连接删除、接口归档或通知渠道删除，保留已有操作编号，按实际可见的审计及资源状态辅助核实。当前状态不能单独证明某次命令的结果。查无、歧义或证据不足保持未知。不能用新编号重发，也不能给不支持的工具补造字段。
+没有可用尝试编号或专用入口时，例如旧客户端未提交可选编号时，保留已有操作编号，按实际可见的审计及资源状态辅助核实。当前状态不能单独证明某次命令的结果。查无、歧义或证据不足保持未知。不能用新编号重发，也不能给不支持的工具补造字段。
 
 先区分受理、终态、提交、可见和业务对账。部分成功要列出已完成步骤或批次，不能把失败推断为全部回滚。`workspace_reconcile` 可阻止原请求继续预留，`data_etl_run_reconcile` 可能让原运行重新排队。仅要求查看时不要发起这些命令。人工确认只在满足对应技能条件且用户明确认可后执行，不把原未知结果改报为成功。
 

@@ -7,9 +7,11 @@ description: 测试服：核对数据开发平台命令的原始回执、超时�
 
 # 日志与执行核对
 
+写入超时先按[命令与核对编号](references/commands.md)定位原操作；查慢、查错、缓存过期看[查询诊断](references/diagnostics.md)。区分查记录、结算未知状态、清缓存和执行重放，不能把排查授权当成改动或重跑授权。
+
 查找工具、确认要求或必填参数时，按需查[本模块工具表](references/tools.md)。
 
-查询故障先用 `data_api_query_logs` 缩小窗口，再用 `data_api_query_log_get` 和 `data_api_query_trace`。固定数据查询不记录这类诊断。当前参数摘要超过 200 项、阶段超过 64 项或记录写入失败时，可能整条缺失。不能把诊断当作完备执行证据。`data_api_cache_clear` 推进代次，`data_api_cache_prune` 维护历史代次，均需确认。
+查询故障先用 `data_api_query_logs` 缩小窗口，再用 `data_api_query_log_get` 和 `data_api_query_trace`。固定数据查询不记录这类诊断。参数摘要和阶段分别最多保留 200 项、64 项。超预算时看 `detailCoverage` 中保留和省略的数量，不能将明细省略理解为查询结果不完整。日志投递或持久化失败仍可能缺整条记录。不能把诊断当作完备执行证据。`data_api_cache_clear` 推进代次，`data_api_cache_prune` 维护历史代次，均需确认。
 
 多项关联业务操作或单项高风险操作（含线上删除）先按[任务方案与高风险操作确认](../task-planning/SKILL.md)核对影响并取得明确认可。已批准的同一方案无需逐步重复确认。
 

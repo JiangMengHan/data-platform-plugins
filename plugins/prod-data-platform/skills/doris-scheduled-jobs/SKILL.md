@@ -1,11 +1,13 @@
 ---
 name: prod-data-platform-doris-scheduled-jobs
-description: 线上：通过数据开发平台创建、查看和管理 Doris 原生定时 INSERT 作业及其执行记录；适用于一次性或固定间隔的数据导入。
+description: 线上：由主 Doris 按自身时区执行一次或周期性 INSERT SELECT 时管理原生 Job 与 Task。跨连接搬运原始行用平台定时任务。
 ---
 
 **当前环境：线上。** 只有用户对当前任务明确要求连接线上时才使用 `prod-data-platform` 对应的 MCP 工具，不混用测试服。环境不明确时先询问。只读授权不含写入。线上删除须先说明目标、影响和恢复限制，取得明确确认。
 
 # Doris 原生定时作业
+
+先确认数据都能由主 Doris 的单条受支持 INSERT SELECT 处理，按[两表对照](../development-standards/references/table-mapping.md)核对列序、写入模型和重跑影响，再核对 Doris 时区。需要平台按多个独立连接读取时选[平台定时任务](../scheduled-tasks/SKILL.md)。
 
 查找工具、确认要求或必填参数时，按需查[本模块工具表](references/tools.md)。
 

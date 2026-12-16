@@ -5,7 +5,9 @@ description: 在数据开发平台发现、测试或维护数据库连接，浏�
 
 # 连接发现与维护
 
-先区分[工作台只读、接口、导出与单次执行](../apis/references/sql-paths.md)。数据库名称可见、能单独查询两库、允许同条 SQL 跨库是三件事。
+查表先看[各引擎能取得的结构证据](references/discovery.md#能取得哪些结构证据)。为写入做准备时同时核实源、目标和实际投影。浏览结构无需读取业务行，连接测试成功也不能证明有目标写权限。
+
+先区分[工作台只读、接口、导出与单次执行](../apis/references/sql-paths.md)。数据库名称可见、能单独查询两库、允许同条 SQL 跨库是三件事。未固定库 MySQL 的一次性跨库只读查询，按[库范围和合并示例](references/discovery.md)使用 `data_api_workbench_query` 的 `readDatabases`。此清单只约束本次 SELECT。
 
 查找工具、确认要求或必填参数时，按需查[本模块工具表](references/tools.md)。
 
