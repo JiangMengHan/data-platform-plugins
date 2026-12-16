@@ -5,6 +5,10 @@ description: 在数据开发平台安排普通数据同步、同库搬数或汇�
 
 # 平台定时任务
 
+查找工具、确认要求或必填参数时，按需查[本模块工具表](references/tools.md)。
+
+`scheduled_task_source_candidates` 找已开放的原始行接口，`data_api_import_candidates_snapshot` 可按快照续查。快照有效期 2 分钟，翻页复核当页，过期后重查。候选不读取业务行。每个来源在实际读取时再次检查结构。后续来源失败时，先前批次可能已提交。导入静态值合计和手动步骤参数合计各受 1 MiB 上限约束，运行快照也限 1 MiB，包含原始、规范化参数及步骤信息。接近上限应优先用业务范围参数，不能据定义通过保证受理。
+
 多项关联业务操作或单项高风险操作（含线上删除）先按[任务方案与高风险操作确认](../task-planning/SKILL.md)核对影响并取得明确认可。已批准的同一方案无需逐步重复确认。
 
 规划、新建或改造定时任务及其数据链路时，先读取[多项目数据开发规范](../development-standards/SKILL.md)。已有资源不因规范不符而改名或迁移。
@@ -66,11 +70,16 @@ description: 在数据开发平台安排普通数据同步、同库搬数或汇�
 3. 按[导入兼容性检查](references/import-checks.md)逐个比对原始列和目标表。调用 `scheduled_task_import_target_check` 时，若工具支持且已取得原始列名，一并传 `sourceColumnNames`。`sourceColumnCheck.matches=false` 时先处理差异。Doris 表另核对 `keyColumns`、`sequenceColumn` 和 `sequenceType`。无法判断类型或精度时明确说明，不能仅靠列名匹配宣称可运行。
 4. 核实业务窗口、时区、重复执行影响及授权范围。五字段 Cron 留空表示仅手动。前一自然日按任务时区取 `PREVIOUS_DAY_START` 至 `PREVIOUS_DAY_END`，结束值为触发日零点，通常按 `>= start AND < end` 查询。动态时间来源只用于非数组的字符串、日期或日期时间参数，DATE 按日期格式输出。迟到数据与历史变化需另定处理方式。
 
+### 分库来源和观察时间
+
+- 同一未固定库 MySQL 接口可按发布版本明确授权多个库。`scheduled_task_source_contract` 返回 `importDatabases` 时，首个来源在 `definition.sourceDatabase`，后续来源在 `definition.additionalSources[].sourceDatabase` 分别指定清单中的一个库。可重复使用同一接口版本并配置不同参数，总计最多 32 个来源。禁止给前后步骤、写入任务或普通接口选库。手动运行只能按已保存的顺序提交版本和参数，不能切库。运行证据 `steps[].sourceDatabase` 标识所选分库。
+- 原业务要求按执行机查询前的 Unix 微秒排序时，先核对[执行机取时条件](references/import-checks.md)，预检传 `observedMicrosColumn`，保存传 `definition.observedMicrosColumn`。目标只接受已映射的 Doris BIGINT 顺序列，任何来源都不能再返回该列。运行详情 `target.observedMicrosColumn` 说明生成列，步骤开始时间不代表实际微秒值。普通更新保留原配置。
+
 ### 保存与运行
 
 - 新命令预先生成并保存 32 位小写十六进制随机 `requestId`。ID、参数 JSON 均保留原文本，不经 JavaScript Number 转换大整数或高精度小数。下列命令按授权传 `confirmed:true`。
-- `scheduled_task_create` 传 `requestId`、`name`、首个来源当前发布的 `versionId` 作为 `sourceVersionId`、`rule:{zone,cron?}`、`definition:{apiId,targetConnectionId,targetDatabase,targetSchema?,targetTable,params,runTimeoutSeconds?,timeoutSeconds?,before?,additionalSources?,after?}` 及可选的通知设置。SQL Server 必填 `targetSchema`。`apiId` 和 `params` 属于首个来源，不能另传原始 SQL、源连接或列映射。
-- 可选的 `before`、`after` 和 `additionalSources` 各项用 `{apiId,versionId,params,timeoutSeconds?}`。导入来源总数最多 32 个。各步独立配置 `STATIC`（`valueJSON` 为精确 JSON 文本）、`SCHEDULED_AT`、`PREVIOUS_DAY_START` 或 `PREVIOUS_DAY_END`。前后接口可用已发布且启用的查询或写入接口，无需开放原始行。
+- `scheduled_task_create` 传 `requestId`、`name`、首个来源当前发布的 `versionId` 作为 `sourceVersionId`、`rule:{zone,cron?}`、`definition:{apiId,sourceDatabase?,targetConnectionId,targetDatabase,targetSchema?,targetTable,observedMicrosColumn?,params,runTimeoutSeconds?,timeoutSeconds?,before?,additionalSources?,after?}` 及可选的通知设置。SQL Server 必填 `targetSchema`。`apiId` 和 `params` 属于首个来源，不能另传原始 SQL、源连接或列映射。
+- 可选的 `before` 和 `after` 只用 `{apiId,versionId,params,timeoutSeconds?}`，禁止选库。`additionalSources` 每项用 `{apiId,versionId,params,sourceDatabase?,timeoutSeconds?}`。例如 32 个分库复用同一已发布版本，首个来源选第一个库，再配置 31 项逐项选库，核对无漏库或意外重复。各步独立配置 `STATIC`（`valueJSON` 为精确 JSON 文本）、`SCHEDULED_AT`、`PREVIOUS_DAY_START` 或 `PREVIOUS_DAY_END`。前后接口可用已发布且启用的查询或写入接口，无需开放原始行。
 - 更新使用 `scheduled_task_update_safe`，另传任务 `id`、最新 `revision`。保存切换当前配置，无额外任务发布动作，已受理运行保留原快照。新建默认停用。启停用 `scheduled_task_set_enabled`，传任务 `id`、`revision`、`requestId`、`enabled`。停用不撤销已受理运行。
 - 手动执行前重读任务修订和各接口契约，核实启用状态、已批准的实际参数与日期。`scheduled_task_run_now` 传任务 `id`、`revision`、`requestId` 和 `steps:[{versionId,paramsJSON}, ...]`，顺序为可选前置、所有来源、可选后置。无参数的步骤传 `"{}"`。不能选择历史发布版。任务运行中或未知结果仍阻止执行时，不创建新运行。
 

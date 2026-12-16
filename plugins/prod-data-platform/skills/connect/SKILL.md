@@ -1,11 +1,15 @@
 ---
 name: prod-data-platform-connect
-description: 线上：连接数据开发平台、确认测试或线上环境与本人权限，或处理 OAuth 连接失效和工具缺失时使用。
+description: 线上：连接数据开发平台，核对环境、本人权限、工具签名和执行影响。处理 OAuth 失效、工具或字段缺失，判断平台及插件能否完成需求。
 ---
 
 **当前环境：线上。** 只有用户对当前任务明确要求连接线上时才使用 `prod-data-platform` 对应的 MCP 工具，不混用测试服。环境不明确时先询问。只读授权不含写入。线上删除须先说明目标、影响和恢复限制，取得明确确认。
 
 # 连接与登录
+
+选开发路径看[场景与限制](../development-standards/references/decision-guide.md)。判断哪些调用会真实执行、消耗引用或改变状态，先查[调用影响](references/effects.md)。
+
+查找工具、确认要求或必填参数时，按需查[本模块工具表](references/tools.md)。
 
 多项关联业务操作或单项高风险操作（含线上删除）先按[任务方案与高风险操作确认](../task-planning/SKILL.md)核对影响并取得明确认可。已批准的同一方案无需逐步重复确认。
 

@@ -7,6 +7,10 @@ description: 线上：在数据开发平台配置、预览、启停或删除 Kaf
 
 # 数据 ETL
 
+查找工具、确认要求或必填参数时，按需查[本模块工具表](references/tools.md)。
+
+`data_etl_task_list` 仅列状态，读配置用 `data_etl_task_get`。仅 UTF8，输入和输出 Topic 必须不同。每批 1 至 5000 条输入，等待 0 至 30000 毫秒。用已保存修订预览 1 至 128 条消息，预览输入与输出各限 1 MiB。首次启动后输入 Topic 和 EARLIEST / LATEST 起点固定。`data_etl_run_replay` 从核实的位点创建新运行，可能重复，不能当成任意时间回拨。
+
 多项关联业务操作或单项高风险操作（含线上删除）先按[任务方案与高风险操作确认](../task-planning/SKILL.md)核对影响并取得明确认可。已批准的同一方案无需逐步重复确认。
 
 规划、新建或改造 ETL 任务及其数据链路时，先读取[多项目数据开发规范](../development-standards/SKILL.md)。原有 Topic 保留真实名称及配置。

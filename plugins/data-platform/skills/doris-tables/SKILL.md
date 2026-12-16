@@ -1,9 +1,13 @@
 ---
 name: data-platform-doris-tables
-description: 通过数据开发平台设计、创建和修改 Apache Doris 库表，管理 JDBC Catalog，查询表结构、DDL、数据模型、分区、分桶和常用属性，排查 Doris SQL 审查拒绝。
+description: 在数据开发平台检查 Doris 管理 SQL 白名单、查询与 DDL 拒绝原因、异步限制和回执，设计库表、注释、模型、分区、分桶及 JDBC Catalog。
 ---
 
 # Doris 库表与 JDBC Catalog
+
+拟写或排查 SQL 前读[逐类放行条件、拒绝示例和回执](references/allowlist.md)。查询函数按[方言及入口](../apis/references/sql-functions.md)核对，注释修改一次只传一个子句。
+
+查找工具、确认要求或必填参数时，按需查[本模块工具表](references/tools.md)。
 
 多项关联业务操作或单项高风险操作（含线上删除）先按[任务方案与高风险操作确认](../task-planning/SKILL.md)核对影响并取得明确认可。已批准的同一方案无需逐步重复确认。
 
@@ -52,3 +56,5 @@ description: 通过数据开发平台设计、创建和修改 Apache Doris 库�
 动态分区、生命周期、`INSERT OVERWRITE` 或表替换可能清理历史数据或覆盖原数据；先解释具体影响并取得本次明确授权。业务上允许不等于工具已支持：当前 Doris SQL 守卫不接受表替换，不能通过其他工具绕过。对受支持的操作按实际能力执行，不把“过滤直接删除”描述为无数据丢失风险。
 
 当前实现只开放能可靠识别目标和连接范围的Catalog 创建/修改、库创建/修改、表及视图创建、已识别为同步的表修改、Catalog/库/表刷新及部分 INSERT/UPDATE/MERGE；无法可靠确认的异步表修改、索引创建/构建在发送前拒绝。未识别语法、JDBC 透传和不确定 SQL 模式也会拒绝，不能据此认定其他 Doris 语法均不可用。外部 Catalog 类型除 JDBC 外没有专项适配承诺。数据库权限、连接范围和 Doris 自身能力仍决定最终结果。目标基线为 Doris 4.1；共享测试为 4.0.8-rc02，不能把后者通过等同于全部 4.1 功能验证。
+
+单独的表注释和列注释修改按[同步命令回执](references/sql-workflow.md)处理，仍须核对完整 SQL、目标和确认范围。

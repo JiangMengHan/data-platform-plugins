@@ -43,3 +43,7 @@ SQL 每次一条；不能只凭首词判断安全。服务端审查实际执行�
 只读不等于结果一定安全：原始 `SHOW CREATE CATALOG`、`SHOW CREATE ROUTINE LOAD`、任意 `SHOW PROC`、`SHOW LOAD WARNINGS ON URL`、未知变量和未知自定义函数仍不可通过该入口直接读取。部分合法但尚未完成对象范围、结果敏感性或异步状态核验的语法也可能拒绝；说明具体限制，不将其全部归因于 Doris 不支持。查询正在运行的 Doris 查询或历史审计使用相应诊断工具，Routine Load 结构化信息使用导入工具。
 
 `succeeded` 是同步命令的确认；无法可靠确认的异步表修改与索引创建/构建不再接收。历史记录中的 `accepted` 仅证明 Doris 受理。使用 `doris_operation_get({"operationId":"..."})` 读取原操作记录；`doris_operation_inspect` 可凭已有持久回执修复待确认审计，绝不重发 SQL。响应丢失时用 `doris_sql_attempt_get` 按原连接和 `attemptId` 查询本人审计；记录缺失或匹配不唯一保持未知，编号不是幂等键。可通过 `doris_sql_query` 查询 `SHOW ALTER TABLE COLUMN FROM \`库\``、`SHOW ALTER TABLE ROLLUP FROM \`库\`` 或 `SHOW BUILD INDEX FROM \`库\`` 观察同库作业，但不能把最新作业、表已存在或定义相同推断为这次操作的最终证据。无论超时、断连、客户端退出或服务重启，禁止自动重发未知命令。涉及的同一对象可能保持防重，等待可核对的证据。用户若需要删除或清空，应由本人在管理页面核对目标后操作。
+
+## 仅修改注释
+
+单条 `ALTER TABLE … MODIFY COMMENT '…'` 或 `ALTER TABLE … MODIFY COLUMN col COMMENT '…'` 可按同步命令执行。一次只提交一个注释子句，不附加类型、默认值、重命名或其他变更。每条均须在已确认的完整方案内，使用独立 `attemptId`，核对 `succeeded`、`operationId` 及目标元数据。发送前拒绝由原 `not_applied` 判定，此时可能尚无命令记录。若回执丢失，按原连接及尝试号核对。缺少记录不能证明未执行。

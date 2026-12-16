@@ -5,6 +5,10 @@ description: 通过数据开发平台创建、查看和管理 Doris 原生定时
 
 # Doris 原生定时作业
 
+查找工具、确认要求或必填参数时，按需查[本模块工具表](references/tools.md)。
+
+作业和 Task 列表每页最多 100 条，页号最多 1000。仅 RUNNING 可暂停，PAUSED 可恢复，RUNNING、PAUSED、FINISHED 可删除，只有运行中 Task 可取消。核实名称、原 ID 和状态，状态漂移后重读，分别检查 Job 和本次 Task。
+
 多项关联业务操作或单项高风险操作（含线上删除）先按[任务方案与高风险操作确认](../task-planning/SKILL.md)核对影响并取得明确认可。已批准的同一方案无需逐步重复确认。
 
 规划、新建或改造数据开发作业时，先读取[多项目数据开发规范](../development-standards/SKILL.md)。已有作业和库表不因规范不符而重建或改名。

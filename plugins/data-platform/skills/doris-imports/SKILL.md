@@ -5,6 +5,10 @@ description: 通过数据开发平台管理主 Doris 的 Routine Load 作业，�
 
 # Doris 导入管理
 
+查找工具、确认要求或必填参数时，按需查[本模块工具表](references/tools.md)。
+
+Stream Load 的库表名须匹配 `^[A-Za-z_][A-Za-z0-9_]{0,63}$`，格式为 `csv` 或 `json`。分片上限为原始 512 KiB，SHA-256 用 64 位小写十六进制。`options` 仅支持 `column_separator`、`line_delimiter`、`columns`、`where`、`jsonpaths`、`json_root`、`strip_outer_array`、`read_json_by_line`、`max_filter_ratio`、`strict_mode`、`timezone`、`timeout`、`partitions`。值为最多 4096 字节的 UTF-8 字符串，不含控制字符。实际参数组合再由目标版本校验。
+
 多项关联业务操作或单项高风险操作（含线上删除）先按[任务方案与高风险操作确认](../task-planning/SKILL.md)核对影响并取得明确认可。已批准的同一方案无需逐步重复确认。
 
 规划、新建或改造导入作业与数据链路时，先读取[多项目数据开发规范](../development-standards/SKILL.md)。沿用已有 Topic、表和其他资源的真实名称及配置。
@@ -35,7 +39,7 @@ Routine Load 的 SQL 字符串和反引号标识符不能含反斜杠。此限�
 - 用户明确确认后，使用 `doris_routine_load_pause_checked`、`doris_routine_load_resume_checked`、`doris_routine_load_stop_checked` 操作当前作业，传相同固定上下文、列表返回的 `jobId` / `jobName`、`confirmed:true`，以及调用前生成并保存的唯一 32 位小写十六进制 `attemptId`。暂停适用于运行中或待调度，恢复仅适用于已暂停，停止不可恢复且须传 `confirmationName` 等于完整作业名。发送前再次核对作业 ID、状态及可安全读取的属性；Doris 按名称执行，外部并发仍有无法消除的竞态。响应丢失时用 `doris_routine_load_attempt_get` 按原连接和 `attemptId` 查本人原操作，再按原操作编号及作业状态核对；无记录仍为未知，尝试编号不是幂等键，不能自动重放。
 - 创建和修改由用户或 Agent 编写、向用户完整展示并确认单条 SQL，调用 `doris_sql_execute`；传主连接 ID、运行代次、主设置修订、`namespace:{catalog:"internal",database:"库名"}` 和 `confirmed:true`。单表创建使用 `CREATE ROUTINE LOAD ... ON 表 ... FROM KAFKA`；单流多表省略 `ON`，须另传 `routineMultiTableConfirmed:true`，确认 Kafka 消息可以选择当前数据库中 Doris 账号有权写入的动态目标表，也包括将来新增的表。平台没有消息级表白名单，不能描述成只会写预先列出的几张表。修改使用 `ALTER ROUTINE LOAD`，须先暂停，再传列表中的 `routineJobId`。平台不自动暂停或恢复。修改 Kafka 分区 offset 可能跳读或重复消费，必须在确认时说明；未设置起始位置时，应按照所用 Doris 版本的默认规则解释，不代替用户假设。
 - Kafka 密码、私钥等不得出现在普通 SQL 或聊天里。对每个敏感属性使用单独的字符串字面量 `'__DATA_PLATFORM_ROUTINE_SECRET_1__'` 至 `'__DATA_PLATFORM_ROUTINE_SECRET_8__'`；无法识别为已知非敏感项的参数同样按敏感处理。每个槽位单独调用 `sensitive_input_begin`，`action` 为 `doris_routine_sql`、`target` 为连接 ID，`context.dorisSql` 包含 `connectionId`、`runtimeGeneration`、`primaryRevision`、`catalog`、`database`、完整非秘密 `sql`、`routineSecretSlot`；修改时额外提供 `routineJobId`。让用户本人打开返回网页填写，再将各引用以 `routineSecrets:[{slot,inputRef}]` 传给 `doris_sql_execute`。SQL、连接、主设置、作业 ID 或槽位变化时重新申请；引用一次性有效。不要要求用户在聊天中粘贴秘密，也不要用脱敏的 `SHOW CREATE` 内容推测原凭据。
-- 每次调用 `doris_sql_execute` 前生成并保存新的 32 位小写十六进制 `attemptId`，提交时一并提供；它只用于查证，不能阻止重复执行。保留返回的 `operationId`；响应丢失时用 `doris_sql_attempt_get` 按原连接及 `attemptId` 查本人审计证据，有操作编号时还可查看 `doris_operation_get` / `doris_operation_inspect` 和原作业，禁止自动重放。当前状态可能由其他操作者改变，不能单凭现状证明原命令成功；证据不足继续待确认。
+- 每次调用 `doris_sql_execute` 前生成并保存新的 32 位小写十六进制 `attemptId`，提交时一并提供；它只用于查证，不能阻止重复执行。保留返回的 `operationId`；响应丢失时用 `doris_sql_attempt_get` 按原连接及 `attemptId` 查本人审计证据，有操作编号时先读 `doris_operation_get` 和原作业。`doris_operation_inspect` 可能修复审计，须确认授权后另行核对，禁止自动重放。当前状态可能由其他操作者改变，不能单凭现状证明原命令成功；证据不足继续待确认。
 - 返回字段只包括白名单信息；缺失计数、Topic、进度或 `pauseReason` 表示不可用，不转换为 0。`isMultiTable` 为 true / false 时来自 Doris，null 表示不可用；不要根据空表名猜测。暂停原因按已知 Doris 代码归一为 `manual`、`too_many_error_rows`、`create_tasks_failed`、`tasks_aborted`、`internal_error` 或 `cannot_resume`；后三类均不能单凭代码断定具体故障。作业属性、进度是受控子集；不会返回密码、原始错误、错误 URL 或原始 SQL。不要试图通过其他工具绕开敏感信息保护。
 
 Routine Load 的动态多表范围固定在所选内部数据库，但具体表由消息选择，平台不提供目标表级白名单。显式删除语义仍被安全审查拒绝。参考文档解释 Doris 本身的行为，具体参数仍由目标版本判定。

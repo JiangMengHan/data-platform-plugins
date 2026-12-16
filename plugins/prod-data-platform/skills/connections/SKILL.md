@@ -7,6 +7,12 @@ description: 线上：在数据开发平台发现、测试或维护数据库连�
 
 # 连接发现与维护
 
+先区分[工作台只读、接口、导出与单次执行](../apis/references/sql-paths.md)。数据库名称可见、能单独查询两库、允许同条 SQL 跨库是三件事。
+
+查找工具、确认要求或必填参数时，按需查[本模块工具表](references/tools.md)。
+
+`connection_set_enabled` 按修订启停，不会顺带测试连通性。主 Doris 用 `connection_primary_doris_get` 查当前设置，`connection_primary_doris_set` 改默认值不迁移已绑定接口。撤销历史凭据前用 `connection_credential_versions` 和 `native_read_leases_page` 核实占用，确认具体版本及恢复影响后才可用 `connection_credential_revoke`。SSH 跳板机测试成功还需要单独验证目标数据库。
+
 多项关联业务操作或单项高风险操作（含线上删除）先按[任务方案与高风险操作确认](../task-planning/SKILL.md)核对影响并取得明确认可。已批准的同一方案无需逐步重复确认。
 
 规划、新建或改造数据连接时，先读取[多项目数据开发规范](../development-standards/SKILL.md)。已有连接不因规范不符而改名或重复创建。

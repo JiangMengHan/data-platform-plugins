@@ -24,7 +24,7 @@
 
 调用 `scheduled_task_import_target_check`，传 `connectionId`、`database`、`table`，SQL Server 另传 `schema`。核实返回的目标、`runtimeGeneration`、`model`、`columnCount`。该工具只读目标结构，不执行来源 SQL，也不测试写权限。
 
-若工具声明了 `sourceColumnNames`，取得原始列名后在同一次检查里传入一个来源的完整数组，按原始顺序保留大小写及重复项，每次 1 至 4096 列。多来源不能拼成一份。下面是一个有意漏列的示例，假设实际目标为 Unique Key 表，列为 `id`、`status` 和 `modified`。
+若工具声明了 `sourceColumnNames`，取得原始列名后在同一次检查里传入一个来源的完整数组，按原始顺序保留大小写及重复项，每次允许提交 1 至 4096 个列名。实际流式读取最多 200 列，Doris 目标结构读取也最多 200 行字段、1 MiB。多来源不能拼成一份。下面是一个有意漏列的示例，假设实际目标为 Unique Key 表，列为 `id`、`status` 和 `modified`。
 
 ```json
 {
@@ -50,7 +50,7 @@
 
 | 字段 | 处理 |
 | --- | --- |
-| `missing` | 缺失的目标列名。核对键、顺序列、不可空且无默认值的可写列。Unique Key 必须提供全部同名列。 |
+| `missing` | 缺失的目标列名。核对键、顺序列、不可空且无默认值的可写列。Unique Key 须提供全部同名列，显式配置的执行机微秒列由 Worker 提供。 |
 | `unexpectedIndexes` | 相应来源列找不到精确同名目标列。核对大小写及 SQL 输出别名，禁止按位置写入。 |
 | `duplicateIndexes` | 来源列重名或存在大小写冲突。保留原次序定位，避免先去重掩盖问题。 |
 | `unwritableIndexes` | 来源试图写入生成列等不可写列。核对来源投影。 |
@@ -64,7 +64,7 @@
 | 整数和小数 | 根据结果元数据比较符号、位宽及整数位和小数位容量。`BIGINT` 不能仅凭样本小就写入 `INT`。`DECIMAL(18,4)` 写入 `DECIMAL(18,2)` 会损失精度。 |
 | 文本与空值 | 核对长度单位和非空约束。未知长度或可空性不能按样本推断。运行时逐行校验，后续批次失败不会撤销先前提交。 |
 | 日期时间 | 核对类型、时区语义及时间精度。毫秒级来源不能直接写入秒级目标。缺少精度信息时标明未验证，不自行截断。 |
-| Doris 顺序列 | 核对 `keyColumns`、`sequenceColumn` 和 `sequenceType`。`function_column.sequence_col` 映射普通非键整数、日期或日期时间列时，每行提供非空原值，沿用原生导入，无需额外映射参数。仅配置隐藏顺序列 `function_column.sequence_type` 的目标暂不支持。 |
+| Doris 顺序列 | 核对 `keyColumns`、`sequenceColumn` 和 `sequenceType`。`function_column.sequence_col` 映射普通非键整数、日期或日期时间列时，默认每行提供非空原值，沿用原生导入，无需额外映射参数。仅配置隐藏顺序列 `function_column.sequence_type` 的目标暂不支持。 |
 | 其他引擎 | MySQL、MariaDB、SQL Server 追加，主键或唯一键冲突时报错。ClickHouse 仅支持适配的本地表引擎，不假设按主键去重。核对 SQL Server 和 ClickHouse 来源中不受支持的隐藏列与外部表。 |
 
 同键较旧的顺序值被接收后可能不改变目标行，顺序值相等时可能覆盖。若同一秒可发生多次变更，核实业务能否接受相同顺序值下的结果。无法确定时说明风险，不能保证一定按业务先后保留。
@@ -76,3 +76,13 @@
 - 结构匹配时说明已检查的范围，实际值、写权限、批次提交及可见性仍以运行回执为准。保存前复核来源发布版本与目标连接代次。创建、启用、回填、改表及运行各按已批准范围执行。
 
 `data_import_target_check_failed` 查连接、表名和权限，`data_import_target_unsupported` 查模型和列类型。`data_import_sequence_unsupported` 查隐藏顺序列、无效映射或旧版服务限制。`data_import_sequence_schema` 查同名列、类型和精度，`data_import_sequence_value` 查空值、范围和已提交批次。按[定时任务](../SKILL.md)核对原运行，明确失败不要求人工解除阻塞。
+
+## 长文本、执行机取时和分库
+
+- `sourceColumnCheck.matches` 只代表本次名字及必需列检查。例如同名 BIGINT 到 INT 可以匹配，流式核对仍会拒绝窄化。执行时再核对每一列的实际结果元数据、精度、空值、时区、长度单位及目标可写性。不能用少量样本作无损承诺。
+- Doris 原生目标当前可映射有符号整数、受限 DECIMAL、CHAR / VARCHAR、STRING、日期和日期时间。`BOOLEAN`、`FLOAT`、`DOUBLE` 可能被识别为元数据类型，当前无损写入映射仍拒绝这些目标类型。不能自动转文本、跳列、舍入或缩短字段。目标预检依赖可安全回显的 `SHOW CREATE TABLE` 及 `DESCRIBE`，还需核对[表属性回显清单](../../apis/references/sql-functions.md)。
+- 每个来源按流式读取预算核对，最多 1000 万行、16 GiB、单字段 1 MiB、单行 4 MiB。写入分批还受 5000 行、8 MiB 和批次数上限约束，不能按源行数推断仅一批。
+- Doris `TEXT` 与 `STRING` 同型。预检和导入均支持普通文本列。来源须为有效 UTF-8，单字段上限 1 MiB、单行 4 MiB，仍受编码、批次和数据库配置限制。不得截断、删列或将长文本缩为 VARCHAR。`query_schema_unsupported` 时核对 `fieldErrors` 的 `targetTable`、列位置（从 1 开始）、安全列名、类型和原因。不可展示的元数据按位置核实。禁止回显原始值、默认表达式或 SQL。
+- 业务明确要求按执行机开始查询时刻排序时，在预检输入和任务 `definition` 均设置 `observedMicrosColumn` 为已映射的 BIGINT 顺序列，所有来源的 `sourceColumnNames` 只传真实输出列。Worker 每个来源发出查询前取一次 Unix 微秒，每批使用同一值。同值或时钟回拨可能影响覆盖，不能保证全局递增。不是计划时间、来源库时钟或事件时间。未明确要求时保留原有顺序列含义。
+- `data_import_observation_target` 核对唯一键表与顺序列名、类型，`data_import_observation_conflict` 核对来源有无同名列或大小写冲突，`data_import_observation_unavailable` 核对 Worker 版本及读取状态。检查已生效批次，不重放未知操作。
+- [分库授权](../../apis/references/import-source.md)按每步的发布版本及 `sourceDatabase` 检查。逐库取得真实原始列，不能用一个分库的检查代替所有分库。旧版工具未提供字段时明确报告，不能自动省略配置。

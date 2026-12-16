@@ -7,6 +7,10 @@ description: 测试服：在数据开发平台创建、配置、预览、发布�
 
 # 数据报表与面板
 
+查找工具、确认要求或必填参数时，按需查[本模块工具表](references/tools.md)。
+
+先用 `report_capabilities` 和 `report_definition_validate` 识别当前服务契约。`report_api_impact` 对每份报表最多展示 200 项问题，核实是否截断、直接依赖和需重绑的任务。普通报表定义上限 1 MiB、参数最多 128 个、绑定 1 至 64 个，面板 `apiIds` 最多 64 个。`report_preview` 的 `publicationId` 填报表保存版本 ID，接口仍采用当前发布版本。`report_query` 使用发布标识。`report_export` 仅登记导出意图，不能当作下载成功。
+
 多项关联业务操作或单项高风险操作（含线上删除）先按[任务方案与高风险操作确认](../task-planning/SKILL.md)核对影响并取得明确认可。已批准的同一方案无需逐步重复确认。
 
 规划、新建或改造报表、面板及目录时，先读取[多项目数据开发规范](../development-standards/SKILL.md)。已有资源不因规范不符而改名或迁移。

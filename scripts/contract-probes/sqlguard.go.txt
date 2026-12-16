@@ -1,0 +1,76 @@
+package sqlguard
+
+import (
+	"encoding/json"
+	"go/ast"
+	goparser "go/parser"
+	gotoken "go/token"
+	"os"
+	"sort"
+	"strconv"
+	"testing"
+)
+
+func TestPluginSurfaceProbe(t *testing.T) {
+	out := map[string]any{"variables": dorisSafeVariableNames}
+	for mode, funcs := range map[string]map[string]functionSpec{"common": safeFunctions, "admin": dorisAdminFunctions} {
+		items := map[string]any{}
+		for n, f := range funcs {
+			ds := []string{}
+			for d, ok := range f.dialects {
+				if ok {
+					ds = append(ds, string(d))
+				}
+			}
+			sort.Strings(ds)
+			items[n] = map[string]any{"min": f.minimum, "max": f.maximum, "aggregate": f.aggregate, "dialects": ds}
+		}
+		out[mode] = items
+	}
+
+	// Extract literal cases from the actual SHOW CREATE validation, then
+	// verify that every listed key is accepted by the compiled function.
+	file, err := goparser.ParseFile(gotoken.NewFileSet(), "doris_admin.go", nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	props := []string{}
+	seen := map[string]bool{}
+	for _, decl := range file.Decls {
+		fn, ok := decl.(*ast.FuncDecl)
+		if !ok || fn.Name.Name != "safeDorisDDLProperty" {
+			continue
+		}
+		ast.Inspect(fn.Body, func(n ast.Node) bool {
+			clause, ok := n.(*ast.CaseClause)
+			if !ok {
+				return true
+			}
+			for _, expr := range clause.List {
+				lit, ok := expr.(*ast.BasicLit)
+				if !ok || lit.Kind != gotoken.STRING {
+					t.Fatal("review nonliteral DDL property")
+				}
+				key, err := strconv.Unquote(lit.Value)
+				if err != nil || seen[key] || !safeDorisDDLProperty(key) {
+					t.Fatal("review DDL property", key)
+				}
+				seen[key] = true
+				props = append(props, key)
+			}
+			return false
+		})
+	}
+	if len(props) == 0 {
+		t.Fatal("missing DDL property registry")
+	}
+	sort.Strings(props)
+	out["properties"] = props
+	raw, err := json.MarshalIndent(out, "", " ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(os.Getenv("PLUGIN_PROBE_DIR")+"/sql.json", raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+}

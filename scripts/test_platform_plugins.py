@@ -21,6 +21,94 @@ sync = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(sync)
 
 
+contract_spec = importlib.util.spec_from_file_location("platform_contracts", script.with_name("check-platform-contracts.py"))
+contracts = importlib.util.module_from_spec(contract_spec)
+contract_spec.loader.exec_module(contracts)
+
+
+class ContractTests(unittest.TestCase):
+    def test_prefix_routing_and_unknown_module(self):
+        self.assertEqual(contracts.group("data_api_cache_clear"), "recovery")
+        self.assertEqual(contracts.group("data_api_query_checked"), "apis")
+        with self.assertRaises(ValueError):
+            contracts.group("future_module_write")
+
+    def test_execution_effect_is_not_inferred_from_kind_alone(self):
+        row = {"kind": "query", "readOnly": True, "confirmation": "none",
+               "schema": {"properties": {"confirmExecution": {}}}}
+        self.assertIn("实跑", contracts.effect("data_api_saved_sql_analysis", row))
+        row["schema"] = {"properties": {"confirmed": {}}, "required": ["confirmed"]}
+        self.assertIn("指纹", contracts.effect("ssh_bastion_test_draft", row))
+        with self.assertRaises(ValueError):
+            contracts.effect("future_test", row)
+        row["schema"] = {"properties": {}}
+        row["readOnly"] = False
+        with self.assertRaises(ValueError):
+            contracts.effect("future_query", row)
+        row.update(kind="command")
+        self.assertIn("无确认字段", contracts.effect("kafka_message_send", row))
+        row["confirmation"] = "always"
+        with self.assertRaises(ValueError):
+            contracts.effect("future_write", row)
+
+    def test_offline_requires_fingerprints_links_guidance_and_hook_agreement(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory)
+            folder = source / "skills/apis"
+            table = folder / "references/tools.md"
+            table.parent.mkdir(parents=True)
+            (source / "hooks").mkdir()
+            note = folder / "SKILL.md"
+            content = "| `data_api_publish` | 命令·确认 | `id` | — |\n"
+            link = "[table](references/tools.md)"
+            baseline = source / "contracts.json"
+            baseline.write_text(json.dumps({"inputs": {"data_api_publish": "hash"},
+                                           "files": {"apis/references/tools.md": contracts.fingerprint(content)}}))
+            old = contracts.SOURCE, contracts.SKILLS, contracts.BASELINE
+            self.addCleanup(self.restore_paths, old)
+            contracts.SOURCE, contracts.SKILLS, contracts.BASELINE = source, source / "skills", baseline
+            table.write_text(content)
+            hook = source / "hooks/command-tools.json"
+            hook.write_text('["data_api_publish"]')
+            good = "data_api_publish " + link
+            note.write_text(good)
+            with contextlib.redirect_stdout(io.StringIO()):
+                contracts.offline()
+            for text, reason in [("data_api_publish", "unlinked"), (link, "missing usage"),
+                                 (good + " [x](absent.md)", "broken local"),
+                                 (good + " [x](SKILL.md#removed)", "missing heading")]:
+                note.write_text(text)
+                with self.assertRaisesRegex(ValueError, reason):
+                    contracts.offline()
+            note.write_text(good)
+            hook.write_text("[]")
+            with self.assertRaisesRegex(ValueError, "mismatched hook"):
+                contracts.offline()
+            table.write_text(content + "changed")
+            with self.assertRaisesRegex(ValueError, "contract file differs"):
+                contracts.offline()
+
+    @staticmethod
+    def restore_paths(values):
+        contracts.SOURCE, contracts.SKILLS, contracts.BASELINE = values
+
+    def test_migration_decision_paths(self):
+        for name in ("data-platform", "dev-data-platform", "prod-data-platform"):
+            skills = contracts.ROOT / "plugins" / name / "skills"
+            for rel, phrases in {
+                "scheduled-tasks/SKILL.md": ["sourceDatabase?", "observedMicrosColumn?", "31 项"],
+                "apis/references/sql-paths.md": ["GROUP_CONCAT", "PROFILE", "QUALIFY"],
+                "apis/references/sql-functions.md": ["JSON_EXTRACT", "partition.retention_count"],
+                "doris-tables/references/allowlist.md": ["MODIFY COMMENT", "MODIFY COLUMN", "effect=not_applied"],
+                "recovery/references/commands.md": ["operation_log_get({id:operationId})", "doris_operation_inspect"],
+                "notifications/SKILL.md": ["audienceToken", "previewToken"],
+            }.items():
+                with self.subTest(package=name, guide=rel):
+                    guide = (skills / rel).read_text()
+                    for phrase in phrases:
+                        self.assertIn(phrase, guide)
+
+
 class PluginEnvironmentTest(unittest.TestCase):
     def test_packages_have_disjoint_names_and_correct_servers(self):
         names = set()

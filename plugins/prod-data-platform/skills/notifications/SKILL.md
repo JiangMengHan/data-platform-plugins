@@ -7,6 +7,10 @@ description: 线上：在数据开发平台管理企业微信 Webhook 与邮件�
 
 # 通知中心
 
+查找工具、确认要求或必填参数时，按需查[本模块工具表](references/tools.md)。
+
+公告标题最多 200 个字符，正文最多 32000 字节。指定邮件组和 Webhook 各最多 20 个，收件用户并集最多 500 人。发送前用 `notification_announcement_preview`，重发前用 `notification_delivery_resend_preview`。发送时传 `audienceToken`，重发时传 `previewToken` 绑定经确认的目标，发生变化就重新核对。渠道测试也会真实外发。
+
 多项关联业务操作或单项高风险操作（含线上删除）先按[任务方案与高风险操作确认](../task-planning/SKILL.md)核对影响并取得明确认可。已批准的同一方案无需逐步重复确认。
 
 通知中心是管理员共享资源：企业微信机器人 Webhook 和邮件组是投递渠道，定时任务按版本显式选择通知模式与渠道，管理员也可以向平台全部启用用户或指定邮件组发送系统公告。全部操作通过平台 MCP 完成，先发现 `notification_*` 工具并以实际 schema 为准。默认没有任何通知：任务不配置就不发送；不存在按渠道自动订阅。

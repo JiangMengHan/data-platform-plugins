@@ -69,3 +69,7 @@ MySQL、MariaDB 与 Doris 按 connection_types 声明的各自方言编写；MyS
 `data_api_development_context` 对启用的当前发布版本返回 `publishedUsage`。`final` 表示可查询完整业务结果，`write` 表示可执行写入。`sourceRows` 仅表示可以申请导入原始 SQL 行，实际使用仍须验证表、权限及字段。需保持导入能力时，发布前核对 `candidate.sourceRows`，发布并启用后核对 `publishedUsage.sourceRows` 和同版本的来源契约。遇到查询正常但无法导入，按[发布版本排查](import-source.md)区分保存定义与实际发布快照。
 
 发布前调用 `report_api_impact`，核对候选能力 `candidate`、直接和间接消费者 `consumers`、父接口 `usage.parents` 及任务步骤 `usage.tasks`。`needsRebind` 表示发布后需更新对应任务绑定，`step` 从 1 开始。仅直接报表绑定检查兼容性。检查 `truncated`、`usage.truncated`、`usage.tasksAvailable`，缺失或截断时不能断言没有影响。
+
+## MySQL 查询时间与库范围
+
+新版本只读查询允许 `NOW(6)`、`CURRENT_TIMESTAMP(6)`，精度须为 0 至 6 的单个整数字面量。`CAST(UNIX_TIMESTAMP(CURRENT_TIMESTAMP(6)) * 1000000 AS SIGNED)` 取来源数据库时钟。它不能替代执行机的观测时刻。旧版发布定义保持原语法。工作台、已发布查询与导入的每条 SQL 仍只许访问所选 MySQL 库，零行查询同样受限。多库复用见[导入来源](import-source.md)。

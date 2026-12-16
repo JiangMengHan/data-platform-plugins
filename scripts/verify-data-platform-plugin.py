@@ -24,6 +24,7 @@ def main() -> int:
     parser.add_argument("--installed", type=Path, help="installed plugin version directory to compare")
     args = parser.parse_args()
     project = Path(__file__).resolve().parent.parent
+    subprocess.run([sys.executable, str(project / "scripts/check-platform-contracts.py")], check=True)
     subprocess.run([sys.executable, str(project / "scripts/sync-data-platform-plugins.py"), "--check"], check=True)
     source = project / "plugins" / args.plugin
     manifest = json.loads((source / ".codex-plugin" / "plugin.json").read_text())

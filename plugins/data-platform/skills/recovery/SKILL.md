@@ -5,6 +5,10 @@ description: 核对数据开发平台命令的原始回执、超时、断连、�
 
 # 日志与执行核对
 
+查找工具、确认要求或必填参数时，按需查[本模块工具表](references/tools.md)。
+
+查询故障先用 `data_api_query_logs` 缩小窗口，再用 `data_api_query_log_get` 和 `data_api_query_trace`。固定数据查询不记录这类诊断。当前参数摘要超过 200 项、阶段超过 64 项或记录写入失败时，可能整条缺失。不能把诊断当作完备执行证据。`data_api_cache_clear` 推进代次，`data_api_cache_prune` 维护历史代次，均需确认。
+
 多项关联业务操作或单项高风险操作（含线上删除）先按[任务方案与高风险操作确认](../task-planning/SKILL.md)核对影响并取得明确认可。已批准的同一方案无需逐步重复确认。
 
 排查中涉及数据或资源的业务含义时，按[业务知识工作流](../knowledge/SKILL.md)优先检索，并按该技能主动记录符合条件的长期业务逻辑。

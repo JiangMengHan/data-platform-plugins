@@ -5,6 +5,12 @@ description: 在数据开发平台开发、保存、调试、发布或查询数�
 
 # 接口开发与查询
 
+先按[SQL 入口、方言与预算](references/sql-paths.md)判断，再核对[受控函数表](references/sql-functions.md)。需要管理元数据时改查[管理查询的适用范围](../doris-tables/references/allowlist.md)，不能据此扩大业务接口能力。
+
+查找工具、确认要求或必填参数时，按需查[本模块工具表](references/tools.md)。
+
+改名称或说明用 `data_api_update`，移动用 `data_api_move`，复制用 `data_api_copy`，启停用 `data_api_set_enabled`。逻辑变更走 `data_api_version_save`，核对 `report_api_impact` 的直接依赖和截断后再单独 `data_api_publish`。`data_api_version_latest` 与 `data_api_published_get` 可不同，按发布版本执行用 `data_api_query_checked`。JOIN 表达式先查 `data_api_expression_functions` 和 `data_api_expression_check`，不要套用 SQL 函数表。
+
 多项关联业务操作或单项高风险操作（含线上删除）先按[任务方案与高风险操作确认](../task-planning/SKILL.md)核对影响并取得明确认可。已批准的同一方案无需逐步重复确认。
 
 规划、新建或改造数据接口、目录或新增业务查询逻辑时，先读取[多项目数据开发规范](../development-standards/SKILL.md)。已有资源不因规范不符而改名或迁移。

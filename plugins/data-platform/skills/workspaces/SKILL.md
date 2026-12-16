@@ -5,6 +5,10 @@ description: 在数据开发平台管理工作空间及草稿文件、Python/Nod
 
 # 工作空间
 
+查找工具、确认要求或必填参数时，按需查[本模块工具表](references/tools.md)。
+
+默认单文件 10 MiB、空间 100 MiB、10000 节点、深度 32，`contentFile` 本地展开另限 1 MiB。普通文件快照约 10 分钟，分块默认 256 KiB、最多 2 MiB。运行文件每块最多 256 KiB，运行日志上限 10 MiB。手动运行显式连接最多 100 项。用 `environment_runtimes` 和 `environment_package_versions` 核实实际环境，手动范围设置不改变定时运行。
+
 多项关联业务操作或单项高风险操作（含线上删除）先按[任务方案与高风险操作确认](../task-planning/SKILL.md)核对影响并取得明确认可。已批准的同一方案无需逐步重复确认。
 
 规划、新建或改造用于数据开发的工作空间、脚本时，先读取[多项目数据开发规范](../development-standards/SKILL.md)。已有资源不因规范不符而改名或迁移。
@@ -31,6 +35,12 @@ description: 在数据开发平台管理工作空间及草稿文件、Python/Nod
 - **同入口互斥**：按工作空间 ID 和入口路径互斥，手动运行、不同定时任务及不同发布版本共用限制；入口已有待执行、运行中或待核对任务时，新的手动触发直接拒绝，定时触发记录跳过。不同路径或不同空间仍可并行。待核对时按原运行核实进程退出和外部影响并完成相应核对，不自动重放。升级前已受理的重复运行在领取时发现冲突会明确失败，不执行脚本。
 - 存在待核对运行的工作空间不能删除。先核对原运行，不能通过删除或代用户确认来解除阻塞。删除前按下文区分对象。
 - **运行状态**：提交只是受理。用状态和输出核对排队、准备、运行、成功、失败、停止或中断；停止请求受理不等于已停止。未知结果通过 `workspace_run_get` 按原 runId 查看 `processExitConfirmed`；证据不足不能确认退出或重跑。同一入口的手动运行被阻塞时，先核对外部数据，再在用户明确确认后调用 `workspace_run_acknowledge`；原运行保持中断，不标记成功。定时运行使用定时任务核对入口。
+
+## 按需维护
+
+- `workspace_limits` 读取实际容量。`environment_new_id` 只生成环境 ID，`environment_update` 按修订保存新版本，不安装依赖。`environment_version_get` 核实绑定的不可变版本。
+- `workspace_create` 绑定已有环境版本。`workspace_get` 查草稿修订，`workspace_update` 按修订修改绑定或基本信息，`workspace_node_move` 移动或重命名。移动前核对受影响的入口和定时配置。
+- `workspace_version_get` 读发布清单，`workspace_version_file` 读发布文本。`workspace_run_files` 查看已退出运行的项目文件或空间共享数据的元信息。`workspace_pending` 查本人未结算的操作。
 
 ## 常用流程
 

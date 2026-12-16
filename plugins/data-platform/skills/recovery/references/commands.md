@@ -10,7 +10,7 @@
 | 定时导入 | 受理后查 `scheduled_task_run_get` 和 `scheduled_task_import_evidence`。按步骤、目标批次统计和错误原因报告，前后置接口的影响单列。明确失败直接处理配置。未知时只核对原事务及原请求，人工解除阻塞须另获授权。 |
 | 接口执行任务 | 用 `scheduled_task_run_get`、`scheduled_task_api_steps` 查看后台运行及步骤，获准后用 `scheduled_task_run_reconcile` 核对原事实。人工解除阻塞的原动作是 `scheduled_task.api_acknowledge`。已成功步骤可能生效，不自动重放。 |
 | SQL 工作台执行、写接口、面板写绑定 | 按原 `attemptId` 分别查 `sql_console_attempt_get`、`data_api_sql_attempt_get`、`report_panel_attempt`，带齐原连接、接口或面板版本及绑定。 |
-| Doris SQL、Routine Load 控制作业、定时 Job | 用原连接及 `attemptId` 分别查 `doris_sql_attempt_get`、`doris_routine_load_attempt_get`、`doris_scheduled_job_attempt_get`。定时 Job 另传完整审计动作。有操作编号时可查 `doris_operation_get`。 |
+| Doris SQL、Routine Load 控制作业、定时 Job | 用原连接及 `attemptId` 分别查 `doris_sql_attempt_get`、`doris_routine_load_attempt_get`、`doris_scheduled_job_attempt_get`。定时 Job 另传完整审计动作。有操作号先查领域命令 `doris_operation_get({operationId})` 和审计 `operation_log_get({id:operationId})`。发送前拒绝可能尚未建立领域命令。原回执 `effect=not_applied` 可确认本次未生效，单凭未查到记录不能判断。`doris_operation_inspect` 可能修复审计，先核对授权。 |
 | Stream Load、报表导出登记 | 按各自协议查 `doris_stream_load_get` 或 `report_export_evidence`。预留上传不表示导入，登记导出不表示文件已保存。 |
 | 公告与投递 | 按[通知中心](../../notifications/SKILL.md)核对公告 ID、投递状态及原目标。重发可能重复，须重新预览并明确确认。 |
 

@@ -1,16 +1,16 @@
 {
   "name": "data-platform",
-  "description": "用本人平台账号开发数据接口和报表、同步数据、安排定时任务并排查失败。支持工作空间、连接、知识、导出、通知、数据 ETL、Doris、Kafka 和服务器诊断。多项关联操作或高风险操作先核对影响并确认方案。",
+  "description": "按需求选择接口、报表、分库同步、定时任务、工作空间或 Kafka 数据 ETL。可查 SQL 方言与 Doris 白名单、工具参数、限额和失败核对方法，支持连接、知识、导出、通知及主机诊断。使用本人权限，实际能力以当前服务为准。多项关联或高风险操作先确认方案。",
   "author": {
     "name": "Data Platform Team"
   },
-  "version": "0.1.122",
+  "version": "0.1.124",
   "skills": "./skills/",
   "mcpServers": "./.mcp.json",
   "hooks": "./hooks/hooks.json",
   "interface": {
     "displayName": "数据开发平台",
-    "shortDescription": "数据同步、定时任务、接口与报表",
+    "shortDescription": "SQL 规则、分库同步、接口与报表开发",
     "developerName": "Data Platform Team",
     "category": "Productivity",
     "brandColor": "#087F72",

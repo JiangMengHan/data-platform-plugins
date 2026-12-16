@@ -1,5 +1,7 @@
 # 报表 MCP 工作流
 
+查已发布报表历史时，`report_publications` 按页返回发布记录，记录 ID 用于查对应发布。保存版本、发布 ID 与接口版本分别核对。
+
 ## 发现与目录
 
 超级管理员和管理员可调用 `report_folder_list` 按目录 ID、名称、父目录和页码读取目录与修订，`hasMore` 表示是否有下一页；省略 `parentId` 查询全部目录，空字符串表示根目录。分页是逐次观察，并非固定树快照。需要完整树时使用 `report_tree`；`report_list` 支持 `keyword/folderId/enabled/archived/page/pageSize`，响应含 `items/total`。查询当前已启用、已发布报表时，使用 `report_available` 按 `keyword/page/pageSize` 筛选；它不返回草稿或数据接口管理信息。

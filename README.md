@@ -61,6 +61,14 @@ codex plugin add dev-data-platform@data-platform-private
 - `scripts/verify-data-platform-plugin.py` 与 `scripts/test_platform_plugins.py`：校验资源、环境隔离及技能引用。
 - `tests/`：插件示例的运行与模板测试。
 
+### 工具与 SQL 规则的版本核对
+
+普通使用和离线检查不需要平台源码。`make check` 会核对索引指纹、技能链接、工具在流程正文中的引用和命令钩子分类。离线检查不能检测其他仓库随后发生的变化。
+
+维护者在可信的平台工作区运行 `python3 scripts/check-platform-contracts.py --platform ../data-platform`。它用 Go 测试临时覆盖文件读取全装配注册、输入与显式输出结构、确认提示、SQL 函数、方言、变量和建表回显属性，不请求平台服务。`scripts/contract-probes/review-files.txt` 另列需人工复核的业务规则文件。命中差异时先审查对应实现和旧版兼容性，更新操作说明、限制、案例及必要的钩子分类。新模块须核对分类及影响，新规则文件须补进列表。
+
+确认后加 `--write` 重建共享插件中的模块工具表、函数表及脚本目录中的摘要，再按下方命令同步环境包、执行验证和源码比对。不要手改生成的表。核对通过仅表明与指定源码一致，无法替代目标环境工具发现、角色授权、驱动兼容性和真实链路验收。
+
 修改共享技能或环境配置后，更新共享清单版本，执行：
 
 ```bash

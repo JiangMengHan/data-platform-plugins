@@ -1,5 +1,7 @@
 # 版本与目录维护
 
+用 `data_api_folders_list` 找目录原始记录，按需 `data_api_folder_create`、`data_api_folder_update`。配置接口字典时，使用 `data_api_dictionary_candidates` 取得排除闭环后的候选和具体发布版本，它不执行源查询。
+
 先读取目录/接口的稳定id和管理revision。data_api_tree_move在input中传sourceKind/sourceId/sourceRevision、targetKind/targetId/targetRevision和position。
 
 kind为folder或api，position为before/after/inner：前后位置以目标节点为参照；inner只可移入目录。移动目录到根时targetKind=folder、targetId为空、targetRevision=0、position=inner；接口必须在目录内，不能移到根。源和目标各自使用当前资源revision，不填版本号；不移入自身或后代。

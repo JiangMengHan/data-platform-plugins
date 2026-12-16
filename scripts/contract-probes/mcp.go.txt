@@ -1,0 +1,64 @@
+package mcptransport
+
+import (
+	"data-platform/backend/internal/modules/audit"
+	"data-platform/backend/internal/shared/apperror"
+	"encoding/json"
+	"os"
+	"reflect"
+	"testing"
+)
+
+type pluginProbeRepo struct{ audit.Repository }
+
+func TestPluginSurfaceProbe(t *testing.T) {
+	if err := validateToolDefinitions(); err != nil {
+		t.Fatal(err)
+	}
+	cfg := Config{}
+	fields := reflect.ValueOf(&cfg).Elem()
+	for i := 0; i < fields.NumField(); i++ {
+		v := fields.Field(i)
+		if v.Kind() == reflect.Pointer {
+			v.Set(reflect.New(v.Type().Elem()))
+		}
+	}
+	var actions []audit.Action
+	seen := map[string]bool{}
+	for _, tool := range Registry() {
+		if tool.Kind == Command && !seen[tool.Action] {
+			seen[tool.Action] = true
+			actions = append(actions, audit.Action{Code: tool.Action, Module: "test", Name: tool.Action})
+		}
+	}
+	var err error
+	cfg.Operations, err = audit.NewService(pluginProbeRepo{}, actions)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.ErrorCatalog, err = apperror.NewCatalog(apperror.StandardDefinitions())
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, err := NewHandler(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]any{}
+	for _, s := range Registry() {
+		if !h.registered[s.Name] {
+			t.Fatalf("missing adapter %s", s.Name)
+		}
+		out[s.Name] = map[string]any{"kind": s.Kind, "confirmation": s.Confirmation, "description": s.Description, "action": s.Action, "schema": configuredToolInputSchema(s, cfg), "output": toolOutputSchema(s), "readOnly": readOnlyHint(s.Name, s), "destructive": destructiveHint(s.Name, s), "hints": s.hints, "snapshot": s.querySnapshot, "requestIdentity": s.requestIdentity}
+	}
+	if len(out) != len(h.registered) {
+		t.Fatal("unindexed adapters")
+	}
+	data, err := json.MarshalIndent(out, "", " ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(os.Getenv("PLUGIN_PROBE_DIR")+"/tools.json", data, 0600); err != nil {
+		t.Fatal(err)
+	}
+}
