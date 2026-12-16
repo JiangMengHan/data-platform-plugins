@@ -1,6 +1,6 @@
 ---
 name: dev-data-platform-doris-tables
-description: 测试服：在数据开发平台核对 Doris 表结构、模型、分区、分桶和 JDBC Catalog，判断管理 SQL 语法范围、建改表、补注释、DDL 回执和异步完成状态。
+description: 测试服：核对 Doris 表结构、模型、分区、分桶和 JDBC Catalog，建改表、补注释、核对 DDL 回执与异步作业。插件不支持改列类型、长度等变更时，生成完整 SQL 供用户手动执行。
 ---
 
 **当前环境：测试服。** 只使用 `dev-data-platform` 对应的 MCP 工具，不混用线上插件。日常任务未指定环境时默认测试服。删除、覆盖等操作的环境不明确时先澄清，不能默认执行。
@@ -19,9 +19,11 @@ description: 测试服：在数据开发平台核对 Doris 表结构、模型、
 
 涉及数据库、表或字段的业务含义时，按[业务知识工作流](../knowledge/SKILL.md)优先检索，并按该技能主动记录符合条件的长期业务逻辑。
 
-使用完整 Doris SQL。先确定实际连接、数据库、现有结构和业务需求，再设计 SQL、向用户展示完整文本并取得确认，调用 `doris_sql_execute`；查询用 `doris_sql_query`。没有按字段建表的参数接口，也没有 SQL 生成接口。管理员权限和数据库权限分别生效；禁止自行切换身份绕过 403。
+先确定实际连接、数据库、现有结构和业务需求，由 AI 编写完整 Doris SQL。查询用 `doris_sql_query`。管理员权限和数据库权限分别生效，禁止自行切换身份绕过 403。
 
-覆盖写入、UPDATE、MERGE、改列定义、改名、分区或保留策略、ALTER VIEW / DATABASE / CATALOG / ROUTINE LOAD 等涉及实际影响的变更，先说明目标、已有数据和下游影响。仅在本人明确确认该影响后同时传 `confirmed:true` 与 `impactConfirmed:true`。不为试错默认勾选。单独纯注释、普通加列及已获准的追加 INSERT 依当前工具确认要求执行。确认不能放行未支持的语法。
+**插件无法提交的变更**（如修改字段类型、长度或精度、删除列）按[手动执行 SQL](../connections/references/sql-console.md#手动执行-sql)主动给出完整语句，说明限制、影响和验证方法，提示用户手动执行。参考[字段扩容示例](references/sql-workflow.md#字段扩容示例)。已知不支持时不要试发或改走工作台。已受理或结果未知时只核对原操作，不建议手动重跑。
+
+**插件支持的变更**先展示完整 SQL，用户确认后才调用 `doris_sql_execute`。覆盖写入、UPDATE、MERGE、改名、分区或保留策略、ALTER VIEW / DATABASE / CATALOG / ROUTINE LOAD 等先说明目标、已有数据和下游影响。仅在本人明确确认该影响后同时传 `confirmed:true` 与 `impactConfirmed:true`。单独纯注释、普通加列及已获准的追加 INSERT 依当前工具确认要求执行。确认不能放行未支持的语法。
 
 生成 SQL 前先检查实际文本。`doris_sql_query` 和 `doris_sql_execute` 拒绝字符串及反引号标识符中的任何反斜杠，包括字面量 `\n` 和双写的反斜杠。这是平台为避免 SQL 模式差异设置的限制。遇到拒绝时按[字段原因码与转义说明](references/sql-workflow.md)核对，不能仅凭审查失败判断平台故障或 Doris 不支持换行。
 
@@ -50,7 +52,7 @@ description: 测试服：在数据开发平台核对 Doris 表结构、模型、
    - [JDBC Catalog 和受保护密码](references/jdbc-catalog.md)
    - [完整 SQL 示例与版本差异](references/examples-and-versions.md)
    - [工具、确认与结果恢复](references/sql-workflow.md)
-4. 向用户展示**完整、未经截断的 SQL**、连接及 Catalog/库、关键业务假设和影响；用户确认最终版本后生成并保存新的 32 位小写十六进制 `attemptId`，用 `doris_sql_execute` 提交完全相同的文本、该编号和 `confirmed:true`。有密码时只展示受保护的占位文本并按 JDBC 参考申请单次 `inputRef`；不要让用户在聊天提供密码。变更 SQL、目标、主设置、连接代次或上下文须重新确认并重新申请敏感输入。
+4. 向用户展示**完整、未经截断的 SQL**、连接及 Catalog/库、关键业务假设和影响。仅当插件支持且用户确认由插件执行最终版本时，生成并保存新的 32 位小写十六进制 `attemptId`，用 `doris_sql_execute` 提交完全相同的文本、该编号和 `confirmed:true`。有密码时只展示受保护的占位文本并按 JDBC 参考申请单次 `inputRef`，不要让用户在聊天提供密码。变更 SQL、目标、主设置、连接代次或上下文须重新确认并重新申请敏感输入。
 5. 结果为 `succeeded` 表示该同步命令获确认；历史记录中的 `accepted` 仅表示提交已受理。保留 `operationId`，用 `doris_operation_get` 核对原操作；丢失响应时用 `doris_sql_attempt_get` 传原连接和 `attemptId` 获取本人审计证据。无记录或证据不明确仍为未知。编号不是幂等键，不要自动重发，也不能仅凭目标对象存在推断本次操作成功。
 
 ## 能力边界

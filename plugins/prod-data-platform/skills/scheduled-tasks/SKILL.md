@@ -70,7 +70,11 @@ description: 线上：在数据开发平台安排普通数据同步、同库搬�
 
 ## 数据接口定时导入
 
+MySQL 的 TIMESTAMP 默认保留来源会话时间。按[类型、精度和数据保护](references/import-checks.md#类型、精度和数据保护)比较映射，特别核实跨天和小数秒。导入按实际值检查，已有较窄目标不能只凭声明宽度判定必然失败，也不能根据样本保证全部数据能写。
+
 `DATA_IMPORT` 从已发布、已启用且允许原始行导入的 `SQL_QUERY` 顺序读取数据，写入同一张已有表。前后接口按自身逻辑执行。来源、目标支持 Doris、MySQL、MariaDB、SQL Server 和 ClickHouse，具体对象和类型受连接及引擎限制。
+
+Doris Unique Key 默认整行更新。用户需要多路分别写同一张表的不同字段时，先看[部分列更新](references/import-checks.md#部分列更新)。目标检查传 `dorisPartialUpdate:true`，创建或改版用 `definition.dorisPartialUpdate:true`。每个来源的 SQL 原始输出就是写入列，不另配字段列表。不要仅因缺列而自行开关，更新时省略保留原值。先检查实际工具签名，旧服务没有此字段时不得按部分更新提交。
 
 ### 创建或改版前
 

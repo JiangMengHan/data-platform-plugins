@@ -1,6 +1,6 @@
 ---
 name: prod-data-platform-connections
-description: 线上：在数据开发平台发现、测试或维护数据库连接，浏览库表、字段和样本，或按用户授权通过 SQL 工作台执行数据库语句时使用。
+description: 线上：在数据开发平台发现、测试或维护数据库连接，浏览库表、字段和样本，按授权执行 SQL。插件不支持所需的改表等操作时，生成 SQL 并提示用户手动执行。
 ---
 
 **当前环境：线上。** 只有用户对当前任务明确要求连接线上时才使用 `prod-data-platform` 对应的 MCP 工具，不混用测试服。环境不明确时先询问。只读授权不含写入。线上删除须先说明目标、影响和恢复限制，取得明确确认。
@@ -10,6 +10,8 @@ description: 线上：在数据开发平台发现、测试或维护数据库连�
 查表先看[各引擎能取得的结构证据](references/discovery.md#能取得哪些结构证据)。为写入做准备时同时核实源、目标和实际投影。浏览结构无需读取业务行，连接测试成功也不能证明有目标写权限。
 
 先区分[工作台只读、接口、导出与单次执行](../apis/references/sql-paths.md)。数据库名称可见、能单独查询两库、允许同条 SQL 跨库是三件事。未固定库 MySQL 的一次性跨库只读查询，按[库范围和合并示例](references/discovery.md)使用 `data_api_workbench_query` 的 `readDatabases`。此清单只约束本次 SELECT。
+
+改表先核对现有定义和目标方言，Doris 先查[管理 SQL 范围](../doris-tables/references/allowlist.md)。插件不支持且确认尚未提交或本次未生效时，按[手动执行 SQL](references/sql-console.md#手动执行-sql)给出完整语句和验证方法。已受理或结果未知时只核对原操作，不提示用户重复执行。
 
 查找工具、确认要求或必填参数时，按需查[本模块工具表](references/tools.md)。
 

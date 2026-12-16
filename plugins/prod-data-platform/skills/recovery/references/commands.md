@@ -5,6 +5,7 @@
 | 原命令 | 响应丢失时优先查询 |
 | --- | --- |
 | 支持可选 `attemptId` 的命令，如连接维护、运行环境、接口保存与发布、通知渠道、报表、Kafka 建 Topic 或发消息、知识、缓存和数据导出 | `operation_attempt_get` 传原 `tool`、原 `attemptId` 和已知的结果 `resourceId`。复制目标未知时省略，不填源 ID。 |
+| [客户端报表权限](../../portal-access/SKILL.md) `portal_group_create`、`portal_group_patch`、`portal_group_delete`、`portal_access_patch` | 用 `operation_attempt_get` 查原命令和原 `attemptId`。核对权限组及用户权限只能辅助判断。令牌已消费或过期无法证明原操作结果，结果未知时不得重新预览后重发。 |
 | 工作空间、草稿节点、发布或恢复 | `workspace_request_get` 传原动作和 `requestId`。变量用 `workspace_variable_request_get`，运行、停止及运行文件删除用 `workspace_run_request_get`，后两者另需原 `workspaceId`。 |
 | 定时任务、ETL、主机管理 | 分别用 `scheduled_task_request_get`（原完整动作和 `requestId`）、`data_etl_request_get` 或 `host_command_get`（原 `requestId`）。核对返回目标、动作和关联运行。 |
 | 定时导入 | 受理后查 `scheduled_task_run_get` 和 `scheduled_task_import_evidence`。先看 `interruption` 和原步骤，再查全量批次计数及各页回执，区分失败前已提交、待可见、已放弃和回执未知。前后置接口的影响单列。未知时只核对原事务及原请求，人工解除阻塞须另获授权。 |

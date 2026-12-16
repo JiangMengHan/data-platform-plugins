@@ -6,9 +6,20 @@
 
 ## 建表前先检查设计
 
-1. 明确写入语义。Doris Duplicate Key 追加，重复导入可能保留多行。Unique Key 按完整唯一键整行更新，需明确业务键及乱序处理。定时导入不自动同步源端删除。Aggregate Key 或依赖部分列更新的方案先单独评估。
+1. 明确写入语义。Doris Duplicate Key 追加，重复导入可能保留多行。Unique Key 默认按完整唯一键整行更新，需明确业务键及乱序处理。定时导入不自动同步源端删除。Aggregate Key 不支持定时导入。按列写入时遵循下方部分列更新规则。
 2. 新目标尚不存在时，把各来源原始结果与拟建列逐项对照。设计好列名、类型、长度、精度、非空、默认值和键。核对是否需要保留顺序语义。不要把计划中的 DDL 当作实际检查结果。
 3. 已有目标直接检查。新表仅按获准的方案创建，完成后核对实际结构再创建任务。已知不兼容时先说明差异与调整方案，不移除顺序列、不擅改表，也不切换到脚本强行写入。
+
+## 部分列更新
+
+适用范围为平台定时导入 `DATA_IMPORT` 写 Doris 4.0.8。例子中目标用户表含 `user_id, status, phone, email`，无顺序列。主表来源返回 `user_id, status`，EXT 返回 `user_id, phone`。两个任务都要开启部分列更新，才能让已有用户的状态和手机号分别更新，保留原邮箱。
+
+1. 先用 `scheduled_task_import_target_check` 核对目标。若要部分更新，按每个来源传顶层 `dorisPartialUpdate:true` 和 `sourceColumnNames`，核对结果中的 `dorisPartialUpdateSupported`、`dorisPartialUpdate`、`keyColumns`、`sequenceColumn` 和 `sourceColumnCheck.matches`。模式未确认或比对不通过时先核对差异。只查目标不能证明来源类型、键已存在、行值及写权限。
+2. 仅支持开启写时合并（MoW）的 Unique Key 表。不能使用同步物化视图、聚簇键或正在进行结构变更的表。平台也排除轻量删除、自动更新、自增和生成列。至少要有两个键和顺序列以外的业务列。新建默认关闭，`scheduled_task_create` 和 `scheduled_task_update_safe` 在 `definition` 内设置 `dorisPartialUpdate`，更新省略保留，显式 `false` 关闭。运行按原任务版本，`scheduled_task_import_evidence` 可核对 `target.dorisPartialUpdate`。
+3. 开关适用于该任务全部导入来源。每个来源分别返回所有键列、所需的顺序列、至少一个且非全部普通业务列。按实际 SQL 列名精确匹配，可用别名，避免 `SELECT *`。同一来源每批写相同字段，不同来源可以写不同字段。动态 SQL 每个分支都要核对。写入列名限 1～64 个 ASCII 字母、数字、下划线，首位不能是数字，不能以 `__DORIS_` 开头。加引号及分隔符后清单最多 4096 字节。
+4. 对已有行，省略普通列会保留旧值，显式 `NULL` 会尝试清空可空字段，禁止为补列传 NULL。新键按 `APPEND` 尝试建行，未传列须有默认值或允许 NULL。若 EXT 先到且省略了无默认值的必填列，该批可能失败。需核对两路先后和已提交批次，不能假定整次回滚或自动重发。
+5. 顺序列规则不变。映射顺序列须同名非空，已配 `observedMicrosColumn` 时仅由 Worker 提供。仅隐藏顺序列不支持。顺序值按同一键比较，两路各自的时间戳可能让有效的旧时间更新被忽略。两路若写同一字段，仍有覆盖风险。
+6. 名称检查失败查看 `missing` 和对应索引。若有 `sourceColumnCheck.partialUpdateIssue` 或步骤 `columnIssue.reason`，`partial_no_value` 需提供待更新业务列，`partial_all_columns` 应核对是否误选全部列，`partial_invalid_columns` 检查标识符和清单长度。不能静默改用整行更新。
 
 ## 同一接口读取 32 个 MySQL 分库
 
@@ -60,7 +71,7 @@
 
 | 字段 | 处理 |
 | --- | --- |
-| `missing` | 缺失的目标列名。核对键、顺序列、不可空且无默认值的可写列。Unique Key 须提供全部同名列，显式配置的执行机微秒列由 Worker 提供。 |
+| `missing` | 缺失的目标列名。核对键、顺序列、不可空且无默认值的可写列。Unique Key 整行模式须提供全部同名列，部分列模式检查全部键和顺序列。显式配置的执行机微秒列由 Worker 提供。 |
 | `unexpectedIndexes` | 相应来源列找不到精确同名目标列。核对大小写及 SQL 输出别名，禁止按位置写入。 |
 | `duplicateIndexes` | 来源列重名或存在大小写冲突。保留原次序定位，避免先去重掩盖问题。 |
 | `unwritableIndexes` | 来源试图写入生成列等不可写列。核对来源投影。 |
@@ -69,17 +80,27 @@
 
 ## 类型、精度和数据保护
 
+由 AI 在设计时对照实际源表、SQL 输出与目标。新建目标优先选能覆盖完整业务范围的类型。已有目标较窄时，说明哪一列可能越界，结合业务约束、查询条件或获准的聚合核对判断实际范围。无需为通过检查而强制 CAST、扩表或逐次预扫数据。空结果与少量样本都不能证明以后不会越界。
+
+新版定时导入在读源时检查列名、可写性、必填列和能否安全传输，再按每个实际值核对目标范围。不能自动改变业务语义。旧服务可能仍按声明宽度拒绝，先核对部署版本。
+
 | 项目 | 核对要点 |
 | --- | --- |
-| 整数和小数 | 根据结果元数据比较符号、位宽及整数位和小数位容量。`BIGINT` 不能仅凭样本小就写入 `INT`。`DECIMAL(18,4)` 写入 `DECIMAL(18,2)` 会损失精度。 |
-| 布尔 | Doris BOOLEAN 目标只接受原生布尔类型，例如 SQL Server BIT 或 ClickHouse Bool。MySQL 的 BOOLEAN 别名常返回 TINYINT，平台按整数处理，不凭样本 0 或 1 猜布尔。 |
-| 浮点 | Doris FLOAT 接受 32 位浮点。DOUBLE 接受 32 位或 64 位浮点。拒绝 64 位到 32 位、NaN、正负无穷和小数到浮点的隐式转换。金额继续使用足够精度的 DECIMAL。Doris 作为来源时，当前文本协议可能在读取 FLOAT 或 DOUBLE 时舍入。`source_precision_unverified` 表示本列无法保证无损，应改用精度可验证的原始来源，不能舍入或跳列。 |
+| 整数和小数 | 精确数之间按实际值核对。BIGINT 中的 42 可直接写入 INT，2147483648 不可写入有符号 INT。DECIMAL(18,4) 到 DECIMAL(18,2) 时 12.3400 可写，12.3401 必须停止。小数写整数要求没有非零小数位，同时核对符号及范围。 |
+| 布尔 | Doris BOOLEAN 可接收原生布尔和明确映射的 8 位整数 0、1，其他整数值拒绝。MySQL BOOLEAN 别名可能返回 TINYINT。先确认业务含义，目标为整数时不自动变为布尔。 |
+| 浮点 | DOUBLE 写入 Doris FLOAT 只接受可精确表示的值，如 1.5。拒绝非有限值和精确小数到浮点的隐式转换。金额用 DECIMAL。Doris 作为来源时，文本协议可能在读取 FLOAT 或 DOUBLE 时舍入。`source_precision_unverified` 表示无法保证无损，改用精度可验证的原始来源。 |
 | 文本与空值 | 核对长度单位和非空约束。未知长度或可空性不能按样本推断。运行时逐行校验，后续批次失败不会撤销先前提交。 |
-| 日期时间 | 核对类型、时区语义及时间精度。毫秒级来源不能直接写入秒级目标。缺少精度信息时标明未验证，不自行截断。 |
+| 日期时间 | MySQL、MariaDB 原始 TIMESTAMP(0～6) 可直接写入兼容的 DATETIME。采用来源连接会话显示的时间，保留小数秒。较低精度只允许移除尾零，不能丢失有效位。SQL Server 的 TIMESTAMP 是行版本，不按时间处理。 |
 | Doris 顺序列 | 核对 `keyColumns`、`sequenceColumn` 和 `sequenceType`。`function_column.sequence_col` 映射普通非键整数、日期或日期时间列时，默认每行提供非空原值，沿用原生导入，无需额外映射参数。仅配置隐藏顺序列 `function_column.sequence_type` 的目标暂不支持。 |
 | 其他引擎 | MySQL、MariaDB、SQL Server 追加，主键或唯一键冲突时报错。ClickHouse 仅支持适配的本地表引擎，不假设按主键去重。核对 SQL Server 和 ClickHouse 来源中不受支持的隐藏列与外部表。 |
 
 同键较旧的顺序值被接收后可能不改变目标行，顺序值相等时可能覆盖。若同一秒可发生多次变更，核实业务能否接受相同顺序值下的结果。无法确定时说明风险，不能保证一定按业务先后保留。
+
+## MySQL 时间字段示例
+
+- 先核实来源连接的 `time_zone`、目标时间口径、业务日期边界和实际小数位。调度时区不会替你设置数据库会话时区。只要求保留来源显示时间时直接投影，例如 `SELECT id, sent_at FROM sms_events`，核实目标 DATETIME(6) 和别名。不能自动修改已有共享连接参数。
+- 不为绕过类型检查改成 `CAST(sent_at AS DATETIME)`。省略精度可能把 `23:59:59.987654` 舍入到次日。手动转换已在数据库端造成的损失，平台无法恢复。确需改变业务时区或精度时先约定规则并在来源 SQL 明确处理。目标要保留绝对时刻时需统一时区含义。
+- TIMESTAMP(6) 的 `12:00:00.123000` 可写入 DATETIME(3)，`12:00:00.123001` 会在本批发送前停止。按 `columnIssue` 查看两端类型和位置。普通值不合适查 `data_import_value_out_of_range`，顺序列异常查 `data_import_sequence_value`。较早批次可能已提交，保留原运行号，先核实后再决定补写范围。
 
 ## 给出结论再继续
 
@@ -91,7 +112,7 @@
 
 ## 长文本、执行机取时和分库
 
-- `sourceColumnCheck.matches` 只代表本次名字及必需列检查。例如同名 BIGINT 到 INT 可以匹配，流式核对仍会拒绝窄化。执行时再核对每一列的实际结果元数据、精度、空值、时区、长度单位及目标可写性。不能用少量样本作无损承诺。
+- `sourceColumnCheck.matches` 只代表列名与必需列检查通过。实际执行按来源的原始结果和目标类型逐值判断。数值越界、精度损失、文本超长或非空冲突会停止本次导入。为源 SQL 选择合适的投影，不能用 CAST 先截断来掩盖问题。
 - 新版 Doris 原生目标可映射有符号整数、受限 DECIMAL、BOOLEAN、FLOAT、DOUBLE、CHAR / VARCHAR、STRING、日期和日期时间。实际以所连服务的检查结果为准。以上布尔和浮点能力限 Doris 原生导入，不推广至其他目标的 SQL 追加。导入可独立读取受控结构，仍须验证表模型、键及顺序列。完整 DDL 回显另有[属性限制](../../apis/references/sql-functions.md)。
 - 异步失败时，按原运行 ID 查 `scheduled_task_import_evidence`。核对 `steps[].sourceDatabase`、`apiId`、`versionId` 及目标。新版步骤可附 `columnIssue`，`sourcePosition`、`targetPosition` 从 1 开始，`sourceType`、`targetType` 表示当次元数据类型，`targetColumn` 只展示可公开的目标列名。按 `reason` 和 `errorMessage` 检查映射并核对已写批次。历史记录或无法定位列时字段可能缺失，不要猜测列名或暴露原始值。
 - 每个来源按流式读取预算核对，最多 1000 万行、16 GiB、单字段 1 MiB、单行 4 MiB。写入分批还受 5000 行、8 MiB 和批次数上限约束，不能按源行数推断仅一批。

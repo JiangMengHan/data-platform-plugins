@@ -42,6 +42,24 @@ SQL 每次一条；不能只凭首词判断安全。服务端审查实际执行�
 
 只读不等于结果一定安全：原始 `SHOW CREATE CATALOG`、`SHOW CREATE ROUTINE LOAD`、任意 `SHOW PROC`、`SHOW LOAD WARNINGS ON URL`、未知变量和未知自定义函数仍不可通过该入口直接读取。部分合法但尚未完成对象范围、结果敏感性或异步状态核验的语法也可能拒绝；说明具体限制，不将其全部归因于 Doris 不支持。查询正在运行的 Doris 查询或历史审计使用相应诊断工具，Routine Load 结构化信息使用导入工具。
 
+## 字段扩容示例
+
+插件不支持带列定义的 `MODIFY COLUMN`。先按[手动执行 SQL](../../connections/references/sql-console.md#手动执行-sql)核对原列的键、聚合方式、可空性、默认值和注释。假设示例环境的 Doris 连接为“订单分析”，`analytics.orders.note` 是可空的普通非键列，默认值为空字符串，注释为“备注”，仅需从 `VARCHAR(100)` 扩到 `VARCHAR(500)`。
+
+> 插件无法提交这次扩容，尚未发送变更。请先核对下游是否能接收更长的备注。写入长值后，缩回原长度可能丢失数据。确认目标和恢复方案后，请在数据库客户端用已授权的账号连接示例环境的“订单分析”，选中 `internal`，手动执行以下 SQL。
+
+```sql
+ALTER TABLE `analytics`.`orders`
+  MODIFY COLUMN `note` VARCHAR(500) NULL DEFAULT '' COMMENT '备注';
+```
+
+执行后另行核对。若产生异步作业，按本次作业编号跟踪，勿凭同名作业判断完成。确认 `note` 长度为 500，原有可空性、默认值和注释保留。
+
+```sql
+SHOW ALTER TABLE COLUMN FROM `analytics`;
+SHOW CREATE TABLE `analytics`.`orders`;
+```
+
 ## 异步回执核对
 
 1. 改表前核对原结构、依赖和目标库。预先保存每条命令自己的 `attemptId`。普通加列、单独 ADD INDEX、CREATE INDEX 或 BUILD INDEX 仅支持内部基础表。修改列定义等其他未支持形态仍会提前拒绝。

@@ -40,7 +40,7 @@
 | 同步表修改 | 表属性 SET，ADD / MODIFY PARTITION，表、列、Rollup、分区的 RENAME | 只识别已登记的子句。动态分区、保留期、重命名可能影响数据或下游，需要检查影响。 |
 | 仅注释 | `ALTER TABLE db.t MODIFY COMMENT '说明'` 或 `ALTER TABLE db.t MODIFY COLUMN id COMMENT '说明'` | 支持该能力的服务每次一个独立子句。一次改两列注释、带类型、改列定义、混合其他 ALTER 都不能按纯注释放行。 |
 | 异步受理 | 内部基础表普通 ADD COLUMN，可一次加多列。单独 ADD INDEX、CREATE INDEX、BUILD INDEX | 只确认提交。核对 `phase=accepted` 与 `verification.queries`。加列不带 KEY、聚合、生成列、自增、ROLLUP 或额外属性。禁止将不同种类的操作混写。 |
-| 仍不可直接提交的变更 | 带定义的 MODIFY COLUMN、ADD ROLLUP、未明确范围的异步 ALTER 等 | 发送前拒绝。可能返回 `invalid_input` 和 `sql` 字段的 `doris_async_change_unsupported`，不能声称已提交。 |
+| 不可直接提交的变更 | 带定义的 MODIFY COLUMN、ADD ROLLUP、未明确范围的异步 ALTER 等 | 已知不支持时直接[生成手动执行的 SQL](sql-workflow.md#字段扩容示例)。若已调用，核对 `invalid_input` 下 `sql` 字段的 `doris_async_change_unsupported` 和 `effect=not_applied`。 |
 | 数据写入 | 可审查目标和来源的 INSERT、UPDATE、MERGE 子集 | `INSERT OVERWRITE` 可能覆盖旧数据。先核实范围、备份和恢复。识别为 INSERT 不能证明只追加。 |
 | Routine Load | 管理 SQL 创建或修改 Kafka 来源，暂停、恢复、停止用专用 checked 工具 | 核实准确作业 ID、状态、敏感槽位和动态表范围，详见[导入](../../doris-imports/SKILL.md)。 |
 | 定时 Job | `doris_scheduled_job_create` 专用入口 | 通用执行工具不接受 CREATE JOB。只接受受限 SCHEDULE 与 INSERT INTO SELECT，见[Job](../../doris-scheduled-jobs/SKILL.md)。 |

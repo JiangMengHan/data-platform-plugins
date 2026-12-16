@@ -10,6 +10,7 @@
 | 查看代价或实测 | `data_api_saved_sql_analysis`、`data_api_sql_analysis`、`data_api_workbench_analysis` | 分别绑定保存版、发布版、临时语句。先 `EXPLAIN_ONLY`。三者的 `PROFILE` 都会实际发起查询，须明确同意及 `confirmExecution: true`，引擎能力仍可能不支持。 |
 | 快速浏览、可取消 | `sql_console_query_start/get/cancel` | 只读，原尝试号，默认 1000 行，最多 20000 行、15 秒，结果可能截断，内存最多保留 60 秒且可能提前淘汰。受理取消不代表已停。 |
 | 处理已授权的独立管理命令 | 依引擎选专用工具。`sql_console_execute` 为独立、需确认、受审计的单次会话 | 最多 128 KiB，受数据库账号权限约束。不能依赖上次 USE、临时表、事务或变量，不能为绕过专用限制切换入口。 |
+| 插件不支持的改表等操作 | [生成 SQL 供用户手动执行](../../connections/references/sql-console.md#手动执行-sql) | 限确认未提交或明确未生效的操作。已受理、部分生效或结果未知时先查原操作。 |
 | Doris 元数据、DDL、导入 | `doris_sql_query` / `doris_sql_execute`、Stream Load、Routine Load、Doris Job 分别处理 | 管理函数与通用查询函数不同，表结构变更和后台作业有不同回执。 |
 | 定时跨连接传行 | 已发布 SQL_QUERY 加 `DATA_IMPORT` | 走受控 SELECT 和逐库检查，流式读取原始行。拒绝仅靠脚本、字典、合计或缓存产生的导入列。 |
 | 同库加工 | `SQL_EXECUTE` 加 `API_EXECUTE` | 单条受限 DML。优先同库 `INSERT INTO … SELECT …`；不接受任意 DDL。各步独立提交。 |

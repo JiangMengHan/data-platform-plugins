@@ -49,6 +49,16 @@ backend/internal/modules/notification/dispatch.go
 backend/internal/modules/notification/preview.go
 backend/internal/modules/notification/service.go
 backend/internal/modules/overview/service.go
+backend/internal/modules/portal/access_apply.go
+backend/internal/modules/portal/access_impact.go
+backend/internal/modules/portal/access_plan.go
+backend/internal/modules/portal/access_preview.go
+backend/internal/modules/portal/access_read.go
+backend/internal/modules/portal/access_read_sources.go
+backend/internal/modules/portal/access_state.go
+backend/internal/modules/portal/management.go
+backend/internal/modules/portal/mutation.go
+backend/internal/modules/portal/service.go
 backend/internal/modules/report/definitions.go
 backend/internal/modules/report/impact.go
 backend/internal/modules/report/panel_definition.go
@@ -66,4 +76,5 @@ backend/internal/transport/http/routes.go
 backend/internal/transport/mcp/extensions.go
 backend/internal/transport/mcp/hosts.go
 backend/internal/transport/mcp/invocation.go
+backend/internal/transport/mcp/portal_access.go
 frontend/admin/src/router/pages.ts

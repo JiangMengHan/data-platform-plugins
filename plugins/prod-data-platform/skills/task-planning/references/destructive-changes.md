@@ -21,6 +21,7 @@
 | [Doris 定时作业](../../doris-scheduled-jobs/SKILL.md) `doris_scheduled_job_drop` | 集群级作业删除不可逆。另注意 [Routine Load](../../doris-imports/SKILL.md) 的 `STOP` 永久终止作业。 |
 | [接口](../../apis/references/management.md) `data_api_archive`、[报表和面板](../../reports/references/workflows.md) `report_archive` | 归档会停用并保留历史。不能承诺可以取消归档。 |
 | `data_api_folder_delete`、`report_folder_delete`、`knowledge_folder_delete` | 只删空目录。默认报表目录受保护，归档知识仍占目录。不代移或代删内容。 |
+| [客户端报表权限](../../portal-access/SKILL.md) `portal_group_delete` | 核对权限组 ID、修订、全部报表和成员。仅能删除没有成员的组，报表本身保留。不得擅自移除成员以便删除。重建同名组不会恢复原关联。 |
 | [业务知识](../../knowledge/SKILL.md) `knowledge_delete` | 正文及全部修订历史永久删除，目录保留。日常维护授权不含彻底删除。 |
 | [连接](../../connections/references/maintenance.md) `connection_delete`、`connection_group_delete`、`ssh_bastion_delete` | 删除连接不删除外部数据库。分组须为空，跳板机须无引用。不得自动改成直连。 |
 | [通知渠道](../../notifications/SKILL.md) `notification_channel_delete` | 可恢复的软删除，恢复后仍停用。当前删除入口无法绑定预期修订。 |

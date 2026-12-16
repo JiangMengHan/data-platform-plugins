@@ -7,6 +7,7 @@
 | 只读核对 | 优先读取对象、契约、审计及原运行。需要样本或实际 SQL 再核对范围。 | Query 是注册分类。查询数据、远程探测、申请受保护输入、消耗引用和修复状态各有影响。 |
 | 检查连接 | 已保存的 `connection_test` 可能更新最近观测。`connection_test_draft` 换密码时消耗绑定计划的引用。 | `ssh_bastion_test_draft` 先核对指纹并传 `confirmed:true`。它和 `host_test_draft` 都会消费一次性引用。`ssh_bastion_test` 只测跳板机。`kafka_cluster_test` 实际联系集群。 |
 | 填写秘密 | `sensitive_input_begin`、`workspace_variable_input_begin` 建立受保护的引用。 | 看到引用、通过测试、获得登录态均不能证明保存、执行或业务授权。 |
+| [客户端报表授权](../../portal-access/SKILL.md) | 查现状用 `portal_access_get`。拟变更时用 `portal_access_preview` 生成一次性令牌，确认后调用对应命令。 | 预览不改变权限。修改权限组会影响关联用户，撤销一个来源后需核对剩余来源。 |
 | 分析 SQL | `EXPLAIN_ONLY` 用于计划。`data_api_saved_sql_analysis`、`data_api_sql_analysis`、`data_api_workbench_analysis` 的 `PROFILE` 都需明确授权和 `confirmExecution:true`。 | PROFILE 会真正查询，`sql_console_query_start` 会启动远端读取。只查已有 Doris Profile 用 `doris_query_profile`。 |
 | 查看和恢复 | 只读先用 `doris_operation_get`、`operation_log_get`、`native_read_leases_page`。 | `doris_operation_inspect` 可能修复审计，`native_read_lease_reconcile` 可能回收占用，不能用来满足仅查看的要求。 |
 | 变更草稿或写入 | 先按方案核对对象、修订、预期差异与影响，按实际签名填写。 | 工具表标为“命令·无确认字段”的知识创建与修改、工作空间节点写入、Stream Load 部分步骤都需要对应授权。Kafka 建 Topic 和发消息要求 `confirmed:true`，发送会触发真实下游。 |

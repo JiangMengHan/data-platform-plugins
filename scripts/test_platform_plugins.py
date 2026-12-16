@@ -30,6 +30,7 @@ class ContractTests(unittest.TestCase):
     def test_prefix_routing_and_unknown_module(self):
         self.assertEqual(contracts.group("data_api_cache_clear"), "recovery")
         self.assertEqual(contracts.group("data_api_query_checked"), "apis")
+        self.assertEqual(contracts.group("portal_access_get"), "portal-access")
         with self.assertRaises(ValueError):
             contracts.group("future_module_write")
 
@@ -120,6 +121,8 @@ class ContractTests(unittest.TestCase):
                 "doris-tables/references/allowlist.md": ["MODIFY COMMENT", "MODIFY COLUMN", "effect=not_applied"],
                 "recovery/references/commands.md": ["operation_log_get({id:operationId})", "doris_operation_inspect"],
                 "notifications/SKILL.md": ["audienceToken", "previewToken"],
+                "portal-access/SKILL.md": ["super_admin", "groupsTruncated", "portal_preview_conflict",
+                                           "copyFromUserId", "changed=false", "operation_attempt_get"],
             }.items():
                 with self.subTest(package=name, guide=rel):
                     guide = (skills / rel).read_text()
@@ -128,6 +131,41 @@ class ContractTests(unittest.TestCase):
 
 
 class PluginEnvironmentTest(unittest.TestCase):
+    def test_portal_access_only_exposes_confirmed_group_and_grant_changes(self):
+        queries = {"portal_access_resolve", "portal_group_list", "portal_group_get",
+                   "portal_access_get", "portal_access_preview"}
+        writes = {"portal_group_create", "portal_group_patch", "portal_group_delete", "portal_access_patch"}
+        for plugin in sync.ENVIRONMENTS:
+            with self.subTest(plugin=plugin):
+                package = sync.generated_files(plugin)
+                commands = json.loads(package["hooks/command-tools.json"])
+                self.assertEqual({name for name in commands if name.startswith("portal_")}, writes)
+                guide = package["skills/portal-access/SKILL.md"].decode()
+                index = package["skills/portal-access/references/tools.md"].decode()
+                rows = {}
+                for line in index.splitlines():
+                    if line.startswith("| `"):
+                        cells = [cell.strip() for cell in line.strip("|").split("|")]
+                        rows[cells[0].strip("`")] = cells
+                self.assertEqual(set(rows), queries | writes)
+                _, effect, _, required, optional = rows["portal_access_preview"]
+                self.assertIn("预览", effect)
+                self.assertEqual(required, "`action`")
+                self.assertEqual({field.strip("`") for field in optional.split()}, {
+                    "groupId", "name", "userIds", "addReportIds", "removeReportIds", "addFolderIds",
+                    "addGroupIds", "removeGroupIds", "copyFromUserId",
+                })
+                self.assertEqual(rows["portal_access_resolve"][3], "`emails`")
+                self.assertEqual(rows["portal_group_get"][3], "`groupId`")
+                for tool in queries | writes:
+                    self.assertIn(f"`{tool}`", guide)
+                    self.assertIn("管理端超级管理员", rows[tool][2])
+                for tool in writes:
+                    _, effect, _, required, optional = rows[tool]
+                    self.assertEqual(effect, "命令·确认")
+                    self.assertEqual(set(required.split()), {"`confirmed`", "`previewToken`"})
+                    self.assertEqual(optional, "`attemptId`")
+
     def test_packages_have_disjoint_names_and_correct_servers(self):
         names = set()
         base = json.loads((sync.SOURCE / ".codex-plugin/plugin.json").read_text())
@@ -403,7 +441,9 @@ class KnowledgeReviewHookTest(unittest.TestCase):
                 matcher = next(group["matcher"] for group in groups if "knowledge_review.py" in json.dumps(group))
                 for command in commands:
                     self.assertRegex(prefix + command, matcher)
-                for query in ("identity_me", "knowledge_search", "connection_tables", "sql_console_query_start", "data_api_query_checked", "workspace_runs", "unknown_future_tool"):
+                for query in ("identity_me", "knowledge_search", "connection_tables", "sql_console_query_start",
+                              "data_api_query_checked", "workspace_runs", "portal_access_resolve", "portal_group_list",
+                              "portal_group_get", "portal_access_get", "portal_access_preview", "unknown_future_tool"):
                     self.assertIsNone(re.match(matcher, prefix + query), (plugin, event, query))
                 other = "prod-data-platform" if plugin.startswith("dev-") else "dev-data-platform"
                 self.assertIsNone(re.match(matcher, "mcp__" + other.replace("-", "_") + "__data_api_create"))
@@ -464,6 +504,16 @@ class KnowledgeReviewHookTest(unittest.TestCase):
         self.assertEqual(self.invoke(plugin, self.stop(active=True)), {})
         self.assertEqual(self.invoke(plugin, self.event(plugin, "connection_list", turn="query-turn", kind="PreToolUse")), {})
         self.assertEqual(self.invoke(plugin, self.stop(turn="query-turn")), {})
+
+    def test_portal_preview_does_not_trigger_review_but_applying_does(self):
+        for plugin in sync.ENVIRONMENTS:
+            with self.subTest(plugin=plugin):
+                preview = self.event(plugin, "portal_access_preview", turn="preview")
+                self.assertEqual(self.invoke(plugin, preview), {})
+                self.assertEqual(self.invoke(plugin, self.stop(turn="preview")), {})
+                apply = self.event(plugin, "portal_access_patch", turn="apply", kind="PreToolUse")
+                self.assertEqual(self.invoke(plugin, apply), {})
+                self.assertEqual(self.invoke(plugin, self.stop(turn="apply"))["decision"], "block")
 
     def test_other_hook_continuation_does_not_skip_first_review(self):
         plugin = "dev-data-platform"

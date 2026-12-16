@@ -17,7 +17,7 @@ description: 测试服：首次连接数据开发平台，或判断网页、插�
 
 使用宿主内置MCP/OAuth连接dev-data-platform，不自行实现HTTP/MCP客户端，不要求复制token、Cookie或密码。连接后调用identity_me核对本人账号与角色。401由本人使用Authenticate或codex mcp login dev-data-platform 浏览器授权；403保留业务拒绝，不换身份绕过。
 
-当前两类管理员可授权 MCP 并使用管理业务，用户查询和管理仅限超级管理员；普通用户的统一认证及可视化端后续开发，当前不能通过本地登录建立 MCP 会话。
+管理端超级管理员和管理员可授权 MCP。仅管理端超级管理员可管理平台用户和维护[客户端报表权限](../portal-access/SKILL.md)。平台普通用户不能登录管理端。报表客户端使用独立账号和会话，客户端管理员也不能用客户端身份连接 MCP。
 
 工具可能延迟披露。宿主有ALL_TOOLS时先检索identity_me或mcp__dev_data_platform并通过实际工具名调用；初始说明缺名字不等于不存在。服务端只发布实际装配模块的工具，工具出现也不代表外部数据库或 Kafka 此刻可达；工具列表不等于权限，调用仍以实时账号校验。确实缺失、只加载部分工具或发现接口失败时，按需阅读[连接排查](references/troubleshooting.md)。
 

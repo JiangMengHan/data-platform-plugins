@@ -23,6 +23,7 @@ GROUPS = {
     "recovery": ["operation_", "native_read_", "data_api_cache_", "data_api_query_log", "data_api_query_trace"],
     "overview": ["platform_overview_"],
     "users": ["user_"],
+    "portal-access": ["portal_"],
     "connections": ["connection_", "ssh_bastion_", "sql_console_"],
     "doris-diagnosis": ["doris_query_"],
     "doris-tables": ["doris_sql_", "doris_operation_"],
@@ -40,6 +41,7 @@ GROUPS = {
     "kafka": ["kafka_"],
 }
 SPECIAL = {
+    "portal_access_preview": "预览·签发一次性令牌",
     "connection_test": "测试并记录观测", "connection_test_draft": "测试·换密时消费引用",
     "sensitive_input_begin": "建立输入引用", "workspace_variable_input_begin": "建立变量引用",
     "sql_console_query_start": "启动远程查询", "native_read_lease_reconcile": "可回收租约",

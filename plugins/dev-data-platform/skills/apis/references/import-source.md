@@ -4,7 +4,9 @@
 
 只对任务的首个来源和 `additionalSources` 使用下列规则。前后接口按自身逻辑执行。导入直接读取 SQL 输出，跳过脚本、字典、合计与缓存，可能包含最终结果隐藏的列。先核对实际列、目标表和授权范围。若业务依赖加工或脱敏后的结果，先解决输出差异，不能直接开放原始行。
 
-目标为 Doris Unique Key 时，按[定时导入目标检查](../../scheduled-tasks/references/import-checks.md)核实完整的同名原始列。存在 `sequenceColumn` 且未明确配置执行机取时时，核对所有来源都能提供非空且不丢精度的顺序值。只在响应脚本中生成该字段无法满足原始行导入。
+目标为 Doris Unique Key 时，按[定时导入目标检查](../../scheduled-tasks/references/import-checks.md)核实同名原始列。默认整行提供，显式开启 [部分列更新](../../scheduled-tasks/references/import-checks.md#部分列更新) 时按每个来源的实际原始列写入。存在 `sequenceColumn` 且未明确配置执行机取时时，核对所有来源都能提供非空且不丢精度的顺序值。只在响应脚本中生成该字段无法满足原始行导入。
+
+来源有 MySQL TIMESTAMP 时优先保留原列和精度。先核对来源会话的时区与目标时间口径，见[时间字段示例](../../scheduled-tasks/references/import-checks.md#mysql-时间字段示例)。不要用不带精度的 DATETIME 转换来绕过旧版限制。
 
 ## 创建或改版
 
