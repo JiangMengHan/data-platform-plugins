@@ -18,7 +18,7 @@
 
 ## 最小配置例子
 
-FIXED_DATA定义只有`fixedData`，例如`{"fixedData":[{"value":"example"}]}`。不能同时混入SQL、连接、参数或缓存。
+FIXED_DATA 的固定内容使用 `fixedData`，例如 `{"fixedData":[{"value":"example"}]}`。可选 [preQuery](pre-query.md) 判断是否有记录。保存版不另加 SQL、连接、主逻辑参数或缓存。
 
 以下 `SQL_QUERY` 示例供普通查询使用，默认关闭原始行导入。若新建、迁移或改版后要用于定时导入，先按[导入来源配置与核对](import-source.md)确认原始列，并在 `definitionJSON` 内设 `"allowImportSource":true`。
 
@@ -44,12 +44,12 @@ SQL来自真实表时先发现表/字段，用已确认的标识符，参数值�
 
 1. 先列目录，必要时经用户授权创建目录；data_api_create的根级字段为folderId、name、apiType、definitionJSON及confirmed。
 2. 用 `data_api_development_context({"id":"<接口ID>"})` 一次读取 `resource`、当前发布指针和 `latestVersion` 的 ID、revision、引用；它不返回定义。需要完整定义时再用 `data_api_version_latest`。修改用 data_api_version_save，revision 采用 **latestVersion.revision / 资源 versionNumber**，不是 resource.revision。结果是读取时的观察，提交仍按修订校验。
-3. 保存只追加版本。用 data_api_saved_query 或已保存 SQL 调试工具验证明确 versionId，paramsJSON 例如 `{"amount":9007199254740993.000000000000000002}`；保留此精确文本，不先经过 JS Number。`data_api_saved_query` 返回 `versionId`、`result` 和 `tableAvailable`，完整结果只在 `result` 中出现一次；不依赖旧版 `JSON` / `TableJSON` 字段。
+3. 保存只追加版本。用 data_api_saved_query 验证指定的 versionId，paramsJSON 例如 `{"amount":9007199254740993.000000000000000002}`；保留此精确文本，不先经过 JS Number。`data_api_saved_query` 返回 `versionId`、`result` 和 `tableAvailable`，完整结果只在 `result` 中出现一次；不依赖旧版 `JSON` / `TableJSON` 字段。
 4. 发布前用 `report_api_impact` 检查该接口保存版本对当前已发布报表的影响，传接口 `apiId` 和保存 `versionId`。`checkedReportCount` 是实际检查的关联已发布报表数量，`reports` 仅列不兼容项；检查结果为时点快照，`truncated:true` 表示不完整；`parametersCompared:false` 表示面板新旧参数未比较，不能凭空问题列表认定参数兼容，应人工核对。报表或接口并发变化后重新检查。向用户说明受影响报表，再按用户已授权的范围决定发布。读取资源当前管理revision，data_api_publish固定指定保存versionId。发布返回Publication版本对象，不返回最新管理revision；启用前用data_api_get重读管理revision。
    启用 RAW 缓存的版本首次发布可选择 `namespaceMode` 为 `NEW` 或 `REUSE`。先从 `data_api_version_get` 查看 `published`、`cacheBindingChecked`、`cacheNamespaceId`：已发布版本切回时须省略 `namespaceMode` 并沿用原绑定；若绑定不可核对或缺失，先排查，不要宣称已新建或更换缓存。要选择其他缓存空间，先把配置保存为新版本。
 5. 查询当前发布前先从 `data_api_get` 读取 `publishedVersionId`。需要把结果固定到已核对的版本时调用 `data_api_query_checked`，填写 `id`、`expectedVersionId` 和 `paramsJSON`；响应的 `versionId` 是实际执行版本，完整 FINAL 仅在 `result` 中返回一次，包括 FIXED_DATA 的原始 JSON。版本冲突时重读并重新核对，不自动改用其他版本。旧 `data_api_query` 也可选传 `expectedVersionId`，原始输出格式不变。业务查询不能传page/pageSize/limit假装分页。
 
-已保存版本的SQL调试和分析只支持启用数据库查询的SQL_QUERY，不支持SQL_EXECUTE。调试先生成保存版本SQL。分析mode为EXPLAIN_ONLY或PROFILE；后者实际执行查询，需confirmExecution=true，并遵守连接实际能力。expectedResourceRevision来自data_api_get，expectedRuntimeGeneration来自connection_get；冲突后重读目标，不自动换资源或放宽条件。
+仅无前置且启用数据库的 SQL_QUERY 支持 SQL 调试与分析。带 [preQuery](pre-query.md) 的主查询用合并后的对外参数做完整查询验证。SQL_EXECUTE 不能用查询预览试写。调试先生成保存版本SQL。分析mode为EXPLAIN_ONLY或PROFILE；后者实际执行查询，需confirmExecution=true，并遵守连接实际能力。expectedResourceRevision来自data_api_get，expectedRuntimeGeneration来自connection_get；冲突后重读目标，不自动换资源或放宽条件。
 
 校验失败先读code、fieldErrors及schema修正本次输入；不要反复更换猜测的字段名。保存成功而刷新失败时保留成功事实，不能再保存一次。
 

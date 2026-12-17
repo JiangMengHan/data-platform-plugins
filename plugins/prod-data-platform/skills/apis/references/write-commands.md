@@ -1,5 +1,7 @@
 # SQL 直接写入
 
+若写入范围依赖 [preQuery](pre-query.md)，只提供对外参数。每个输入对象在发送前解析其前置结果，批量写入须整批通过校验。无法确定写入范围时不要执行。查询时看到的 ID 集合不保证与写入时一致，禁止用真实写命令做取参预览。
+
 编写写接口前先按[两表字段与投影检查](../../development-standards/references/table-mapping.md)核实实际类型、列序、必填项、键和重复写入语义。INSERT 的显式目标列按位置接收 SELECT 表达式，不能只比较别名集合。纯 UPDATE 或 DELETE 重点核对受影响对象、过滤范围和恢复方式。`data_api_saved_sql_debug` 只面向查询接口。只读验证时，可在授权范围内单独检查等价 SELECT 的投影或命中范围，不能据此确认写权限、约束和提交效果。
 
 同库搬数或汇总加工能在执行库内完成时，按[定时任务选型](../../development-standards/SKILL.md#定时任务选型)优先用单条受控 `INSERT INTO … SELECT …`，显式列出字段和业务范围。周期性执行或按顺序运行多个已发布写入接口，使用[定时任务的接口执行](../../scheduled-tasks/SKILL.md)。后台写入按原任务运行和步骤核对。

@@ -1,5 +1,7 @@
 # JOIN与UNION
 
+组合接口可配置一个 [preQuery](pre-query.md)。先把前置返回列映射到组合接口自己的参数，再用各 source 的 requestMappings 传给相应来源。前置不计入参与合并的来源，也不自动参与 JOIN 或 UNION。来源本身带前置时按其固定发布版的对外参数映射。
+
 组合定义不是SQL JOIN字符串，来源为2～32个SQL_QUERY的固定**发布版本**，先确认来源各自可查询。顶层包含parameters、sources、join或union，可含responseFields及结果处理字段。不要同时提交join/union。
 
 每个source为`{"alias":"left","apiId":"<API ID>","versionId":"<Publication ID>","requestMappings":{},"staticParams":{}}`。requestMappings以来源参数为键、当前接口参数property为值；staticParams以来源参数为键、固定JSON值为值。不能同时映射同一目标。

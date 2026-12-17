@@ -2,6 +2,8 @@
 
 ## 构造前核对
 
+主查询含 [前置取参](../../apis/references/pre-query.md) 时，按主接口当前发布版 `parameters` 建表单。例如地区直接传入、日期供 MySQL 前置筛选、用户 ID 数组由前置生成，表单只绑定地区和日期。无需额外绑定前置接口，不得把发布版 `mainParameters` 中的内部数组作为隐藏表单字段。前置参数若是无默认值的必填项，该接口不适用于要求空参可调用的选项源。
+
 调用 `data_api_list`/`data_api_get` 定位主接口并确认启用、已发布、类型为 `SQL_QUERY/JOIN_QUERY/UNION_QUERY`；调用 `data_api_published_get` 读取**当前发布定义**中的 `parameters` 和 `responseFields`。`queryEnabled:false` 只表示 SQL 数据库阶段关闭；若已发布查询接口通过脚本产出数据，仍可作为主源。不要读取草稿后假定其代表当前发布契约。
 
 `definitionJSON` 是完整 JSON 对象的文本，保存上限 1 MiB。使用 `schemaVersion:3`、`calendarZone`、`parameters`、`bindings`、`formConfig`、`tableConfig` 和 `chartConfig`；不要插入 `mappings`、行为配置或自定义 HTML。缺省时区为 `Asia/Shanghai`，日期和相对边界按它计算。最多 128 个参数及表单项、1～64 个绑定、200 个表格模板列、32 个图表。

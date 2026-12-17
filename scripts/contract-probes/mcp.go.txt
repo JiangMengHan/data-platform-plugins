@@ -3,6 +3,7 @@ package mcptransport
 import (
 	"data-platform/backend/internal/modules/audit"
 	"data-platform/backend/internal/shared/apperror"
+	"data-platform/backend/internal/testsupport/mcptest"
 	"encoding/json"
 	"os"
 	"reflect"
@@ -15,7 +16,7 @@ func TestPluginSurfaceProbe(t *testing.T) {
 	if err := validateToolDefinitions(); err != nil {
 		t.Fatal(err)
 	}
-	cfg := Config{}
+	cfg := Config{Policy: mcptest.Enabled}
 	fields := reflect.ValueOf(&cfg).Elem()
 	for i := 0; i < fields.NumField(); i++ {
 		v := fields.Field(i)

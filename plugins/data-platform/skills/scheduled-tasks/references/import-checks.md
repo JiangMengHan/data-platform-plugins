@@ -34,7 +34,8 @@
 首个来源和 `additionalSources` 分别检查。前后接口按其自身写入或查询逻辑核对。先按[原始行导入条件](../../apis/references/import-source.md)检查授权、发布版和原始行能力。
 
 - 用 `scheduled_task_source_contract` 固定发布 `versionId`。需查看发布定义时，给 `data_api_published_get` 传接口 `id`，核对返回的版本 `id` 与契约的 `versionId` 一致。不能用最新未发布草稿、接口展示字段、加工后的 FINAL 或扫描 SQL 文本推断原始列。
-- 动态 SQL 可用 `data_api_saved_sql_debug`，传接口 `id`、相同 `versionId` 和本次精确 `paramsJSON`。它只编译 SQL 和绑定信息。对会改变列集合或类型的参数分支分别核对，不能把单一分支的结果推广到全部运行。
+- [带前置的主查询](../../apis/references/pre-query.md) 用对外参数验证完整 FINAL。对目标另核对主 SQL 的原始投影和真实元数据，不能将报表字典值或合计当成原始列。无匹配时区分前置跳过读取和主查询完成读取 0 行。
+- 无前置的动态查询可用 `data_api_saved_sql_debug`，传接口 `id`、相同 `versionId` 和本次精确 `paramsJSON`。它只编译 SQL 和绑定信息。对会改变列集合或类型的参数分支分别核对，不能把单一分支的结果推广到全部运行。
 - 优先复用与当前版本、连接代次和参数分支一致的真实结果元数据。确需补查且已授权时，用 `data_api_workbench_query` 在同一连接、同一库做受控只读结构查询。保持字段表达式和绑定语义，方言允许且能保持结构时可用零行查询，例如简单查询的 `LIMIT 0`。不盲目拼接限制或展开动态模板。
 - 工作台传 `connectionId`、`expectedRuntimeGeneration`、`database`、`sql` 和按占位符顺序排列的标量数组文本 `argumentsJSON`。调试返回的 `argumentsText` 含位置和类型，不能直接作为标量数组发送。保留数字精度，无法等价绑定时注明未验证。不要输出原始 SQL、参数或业务行。
 - 从 `resultText` 读取 `columns[].name` 和 `columns[].databaseType`。必要时结合字段元数据核对精度、长度和可空性。基础表字段不能单独证明表达式、别名、聚合或多分支查询的实际结果类型。零行查询只能证明该次返回结构。

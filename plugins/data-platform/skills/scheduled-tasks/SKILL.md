@@ -1,9 +1,11 @@
 ---
 name: data-platform-scheduled-tasks
-description: 在数据开发平台安排普通数据同步、同库搬数或汇总、复杂脚本任务。选择任务类型，核对来源列、Doris 顺序列和写入影响，创建、启停、改版或删除任务，排查失败和回填结果。
+description: 在数据开发平台安排普通数据同步、同库搬数或汇总、复杂脚本任务。选择任务类型，区分前置查询取参和导入前后步骤，核对来源列、Doris 顺序列和写入影响，创建、启停、改版或删除任务，排查失败和回填结果。
 ---
 
 # 平台定时任务
+
+带前置查询的任务使用接口契约返回的对外参数。前置在步骤执行时取值，未命中时不发起目标写入。详见[前置查询取参](../apis/references/pre-query.md)。
 
 先判断谁在搬数据。平台逐行搬到目标表用 `DATA_IMPORT`，让数据库执行已发布写语句用 `API_EXECUTE`，运行脚本用工作空间任务。涉及表间写入时先[比对两端结构与实际投影](../development-standards/references/table-mapping.md)，再设来源、窗口、重跑和对账方式。
 
@@ -36,6 +38,7 @@ description: 在数据开发平台安排普通数据同步、同库搬数或汇�
 - 首先报告实际运行状态。`succeeded` 报告成功，`failed` 说明失败步骤、可公开的 `errorMessage` 或 `errorCode`、已生效范围与处理办法。`canceled` 表示已取消，之前的提交仍可能生效。`pending`、`running` 分别报告排队中、运行中。触发受理只说明进入队列。
 - 有运行 ID 就查 `scheduled_task_run_get`。查导入详情时，`scheduled_task_import_evidence` 的 `runPhase` 也可提供本次观察的状态。缺失或观测不一致时查原运行。刷新失败单独说明，不覆盖已确认的结论。明确失败无需人工确认。
 - 中断后查看 `scheduled_task_api_steps` 或 `scheduled_task_import_evidence` 的 `interruption` 提示。它按第 1 步起算，步骤 `index` 从 0 开始。以实际回执分别列出已成功、明确失败、未发送和待核对的范围。若第 20 步失败，前 19 步可能已写入。先核对第 20 步的批次，再只为确认安全的缺口制定补数方案。Worker 失联、缺少记录、缺少影响行数均不能证明未生效。
+- 若 `steps[].errorCode=data_import_pre_query_empty`，该步前置无匹配，未打开主来源，无读取回执是预期结果。按步骤查看其他来源和后续操作，不把本步当成主 SQL 已读 0 行。
 - 来源完整、`sourceRows="0"`、`batchCounts.total=0`、`writeEffect=not_sent` 且运行成功时，报告“成功，来源 0 行，无需写入”。不要从空页或缺失记录推断 0 行，不扩大窗口补跑。前置和后置接口的影响单独看步骤。
 - `batchCounts` 汇总全部目标批次，`committed` 包含已可见批次，`visible` 是已可见的数量。Doris 报告可见性、接收行数 `loadedRows`、过滤行数 `filteredRows` 和未选中行数 `unselectedRows`。明细分页时核实所有批次和计数齐全再求和，缺失不补零。旧版本和重复键可能计入接收行数，实际变更键数需另行对账。其他目标按驱动回执报告已提交批次和已知影响行数。
 - `writeEffect` 只描述目标批次。`not_sent` 未发送，`aborted` 均未提交，`committed_before_stop` 停止前已有提交，`pending_visibility` 已提交待可见，`unknown` 有批次回执未确认，`unconfirmed` 暂无完整结论。旧服务缺少字段时只报告已有证据。历史 `data_import_before_write_failed` 只能证明未发送目标批次，不能据此断定表配置有误。
@@ -70,7 +73,7 @@ description: 在数据开发平台安排普通数据同步、同库搬数或汇�
 
 MySQL 的 TIMESTAMP 默认保留来源会话时间。按[类型、精度和数据保护](references/import-checks.md#类型、精度和数据保护)比较映射，特别核实跨天和小数秒。导入按实际值检查，已有较窄目标不能只凭声明宽度判定必然失败，也不能根据样本保证全部数据能写。
 
-`DATA_IMPORT` 从已发布、已启用且允许原始行导入的 `SQL_QUERY` 顺序读取数据，写入同一张已有表。前后接口按自身逻辑执行。来源、目标支持 Doris、MySQL、MariaDB、SQL Server 和 ClickHouse，具体对象和类型受连接及引擎限制。
+`DATA_IMPORT` 从已发布、已启用且允许原始行导入的 `SQL_QUERY` 顺序读取数据，写入同一张已有表。任务的 `before`、`after` 各自执行，其返回值不传给来源。需要传参时在来源接口中配置 `preQuery`，读取 `scheduled_task_source_contract` 的 `parametersJSON` 配置该来源的外部参数。来源、目标支持 Doris、MySQL、MariaDB、SQL Server 和 ClickHouse，具体对象和类型受连接及引擎限制。
 
 Doris Unique Key 默认整行更新。用户需要多路分别写同一张表的不同字段时，先看[部分列更新](references/import-checks.md#部分列更新)。目标检查传 `dorisPartialUpdate:true`，创建或改版用 `definition.dorisPartialUpdate:true`。每个来源的 SQL 原始输出就是写入列，不另配字段列表。不要仅因缺列而自行开关，更新时省略保留原值。先检查实际工具签名，旧服务没有此字段时不得按部分更新提交。
 

@@ -33,7 +33,7 @@
 | `report_publication_summaries` | 查询 | 分页读取报表发布记录摘要；id 用作 publicationId。 | `id` | `page` `pageSize` |
 | `report_publications` | 查询 | 按报表id分页读取固定发布记录，每项 id 可作为后续工具的 publicationId。 | `id` | `page` `pageSize` |
 | `report_publish_compact` | 命令·确认 | 按管理修订发布报表并返回发布摘要；完整定义可按需读取。 | `id` `revision` `confirmed` | `attemptId` `versionId` `versionNumber` |
-| `report_query` | 查询 | 按报表发布版本和绑定 key 查询；目标接口由报表自动解析为当前发布版本。 | `id` `publicationId` `bindingKey` | `paramsJSON` |
+| `report_query` | 查询 | 按报表发布版本和绑定 key 查询，使用目标接口当前发布版。带前置时只传表单对外参数，后端自动取参。 | `id` `publicationId` `bindingKey` | `paramsJSON` |
 | `report_schema` | 查询 | 读取已启用报表当前发布版本的安全配置，包括publicationId、bindingKey及表单参数；查询前先读取。输入仅需id。 | `id` | — |
 | `report_schema_summary` | 查询 | 读取报表调用配置摘要；面板不返回 HTML。 | `id` | — |
 | `report_set_enabled` | 命令·确认 | 确认后按报表id/revision设置enabled；查询使用报表发布配置和接口当前发布版本。 | `id` `revision` `confirmed` `enabled` | `attemptId` |

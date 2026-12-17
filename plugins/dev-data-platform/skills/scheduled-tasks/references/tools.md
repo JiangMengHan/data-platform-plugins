@@ -15,9 +15,9 @@
 | `scheduled_task_create` | 命令·确认 | 名称用简洁易识别的中文，尽量不超过10个字。先用 scheduled_task_import_target_check 按相同 dorisPartialUpdate 核实目标。确认后按指定步骤版本创建停用的数据导入任务。每次受理均复核版本，变化后须重新绑定；选择当前发布的来源接口和已有目标连接、数据库、表，SQL Server 还须传原始 Schema。通知默认关闭，必须显式选择模式与渠道。 | `requestId` `name` `sourceVersionId` `rule` `definition` `confirmed` | `notifyChannelIds` `notifyMode` |
 | `scheduled_task_delete` | 命令·确认 | 确认后删除已停用且没有活动或未经确认运行的任务；已人工确认的未知导入或接口执行继续保留原运行、凭据和目标依赖。 | `id` `requestId` `revision` `confirmed` | — |
 | `scheduled_task_get` | 查询 | 读取定时任务当前配置版本及并发修订。 | `id` | — |
-| `scheduled_task_hook_contract` | 查询 | 读取导入前或导入后接口的当前类型、发布版本和精确参数声明，不执行接口。 | `id` | — |
+| `scheduled_task_hook_contract` | 查询 | 读取任务 before 或 after 接口的类型、发布版本和精确对外参数。与来源接口内部的 preQuery 分开，不执行接口。 | `id` | — |
 | `scheduled_task_import_acknowledge` | 命令·确认 | 仅在用户明确确认原读写已停止并核查影响后解除后续运行阻塞。不会修复任务或变更原结果。原运行仍未知，保留凭据占用及证据，不重发。 | `id` `requestId` `revision` `confirmed` | — |
-| `scheduled_task_import_evidence` | 查询 | 查看原运行的 runPhase、失败原因、步骤及整次批次统计。中断时 interruption 标出成功前缀和停止位置，另核对已提交批次。分库来源见步骤 sourceDatabase，执行机生成的列见 target.observedMicrosColumn，部分列更新见 target.dorisPartialUpdate。失败步骤的 columnIssue 可含来源与目标列位置（从 1 开始）、类型及安全目标列名。历史或无法定位列时可缺失。成功且完整读取 0 行、无批次时报告无数据可导入。writeEffect 表示目标批次影响，前后接口单独看步骤。Doris 另核对可见性，loadedRows 只统计导入接收行数，无法推算实际更新键数。其他数据库报告提交结果，缺失计数不按零处理。步骤 legacy=true 表示旧版未记录步骤回执，展示的未知不是已保存的步骤事实；不重发写入。 | `id` | `page` `pageSize` |
+| `scheduled_task_import_evidence` | 查询 | 查看原运行的 runPhase、失败原因、步骤及整次批次统计。中断时 interruption 标出成功前缀和停止位置，另核对已提交批次。分库来源见步骤 sourceDatabase，执行机生成的列见 target.observedMicrosColumn，部分列更新见 target.dorisPartialUpdate。失败步骤的 columnIssue 可含来源与目标列位置（从 1 开始）、类型及安全目标列名。历史或无法定位列时可缺失。步骤 data_import_pre_query_empty 表示前置无匹配、未读取该来源。仅成功且完整读取 0 行、无批次时报告来源 0 行。writeEffect 表示目标批次影响，前后接口单独看步骤。Doris 另核对可见性，loadedRows 只统计导入接收行数，无法推算实际更新键数。其他数据库报告提交结果，缺失计数不按零处理。步骤 legacy=true 表示旧版未记录步骤回执，展示的未知不是已保存的步骤事实；不重发写入。 | `id` | `page` `pageSize` |
 | `scheduled_task_import_target_check` | 查询 | 创建或更新定时导入前只读检查已有目标表，返回连接代次、模型和列数。Doris 唯一键表返回 keyColumns，映射顺序列另给 sequenceColumn 和 sequenceType。唯一键默认整行更新。dorisPartialUpdate=true 仅限写时合并，逐来源须含全部键和部分业务列，省略列保留旧值，NULL 会写空，新键尝试插入。检查 partialUpdateIssue。映射顺序值仍须非空，显式 observedMicrosColumn 由执行机生成，仅隐藏顺序列不支持。MySQL/MariaDB 来源 TIMESTAMP 保留会话时间和小数秒。Doris 支持 TEXT、STRING、布尔和浮点。可无损表示的数值和时间按实际值检查，超出范围停止，已提交批次保留。列不支持时按 targetTable 核对原因。可传单个来源的 sourceColumnNames，按原始列名检查缺列、重名、未匹配和不可写列，返回 sourceColumnCheck，索引从 0 开始。不执行来源查询，不验证来源类型或行值。 | `connectionId` `database` `table` | `dorisPartialUpdate` `observedMicrosColumn` `schema` `sourceColumnNames` |
 | `scheduled_task_list` | 查询 | 分页查询平台定时任务。 | — | `deletedUnresolved` `enabled` `keyword` `page` `pageSize` |
 | `scheduled_task_request_get` | 查询 | 按同一操作者、原动作与原请求 ID 查询受理结果；查无记录不证明未执行。 | `action` `requestId` | — |
@@ -29,7 +29,7 @@
 | `scheduled_task_run_reconcile` | 命令·确认 | 仅当原执行有可查新证据时，确认后登记核对请求。受理后查原运行，不重发写入。明确的失败无需核对。 | `id` `requestId` `revision` `confirmed` | — |
 | `scheduled_task_set_enabled` | 命令·确认 | 确认后启停任务；停用不会撤销已受理运行。 | `id` `requestId` `revision` `enabled` `confirmed` | — |
 | `scheduled_task_source_candidates` | 查询 | 筛选已启用、已发布并允许导入原始行的数据库 SQL 查询接口；不读取源数据。 | — | `keyword` `page` `pageSize` |
-| `scheduled_task_source_contract` | 查询 | 读取当前发布的参数声明和精确 parametersJSON。返回 importDatabases 时，每个导入来源必须明确选择一个获准的 sourceDatabase。不返回 SQL、凭据或查询结果。 | `id` | — |
+| `scheduled_task_source_contract` | 查询 | 读取导入来源的精确 parametersJSON，包含前置查询所需的外部参数，不含内部取值。返回 importDatabases 时，每个导入来源必须明确选择一个获准的 sourceDatabase。不返回 SQL、凭据或查询结果。 | `id` | — |
 | `scheduled_task_trigger_list` | 查询 | 分页读取计划触发和跳过原因。 | `taskId` | `page` `pageSize` |
 | `scheduled_task_types` | 查询 | 列出已实现的定时任务类型。 | — | — |
 | `scheduled_task_update_safe` | 命令·确认 | 未要求改名时保留原名，改名时用简洁中文，尽量不超过10个字。更新前用 scheduled_task_import_target_check 按相同 dorisPartialUpdate 核实目标，更新省略该字段保留原设置。按修订保存。已受理运行保留原快照。通知字段一起省略时保留，显式 NONE 才关闭。 | `id` `revision` `requestId` `name` `sourceVersionId` `rule` `definition` `confirmed` | `notifyChannelIds` `notifyMode` |

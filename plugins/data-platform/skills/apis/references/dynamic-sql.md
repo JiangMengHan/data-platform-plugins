@@ -36,7 +36,7 @@ SQL 查询接口的 `definitionJSON.sql` 保存 XML 字符串，以 `<select>...
 </delete>
 ```
 
-本平台采用提取自 Juice 的受限 XML 内核，当前契约为 `juice-xml-v3`，**不是完整 MyBatis 或 OGNL**。下面列出的语法才是当前支持范围。不要添加 `resultType`、`parameterType`、`resultMap`、`useGeneratedKeys` 等 MyBatis 属性，也不要假设其他标签、方法或表达式可用。SQL 模板函数与 JOIN 虚拟字段表达式函数、数据库内置 SQL 函数是三套不同能力；`data_api_expression_functions` 查询的是 JOIN 表达式函数，不是模板函数目录。
+本平台采用提取自 Juice 的受限 XML 内核，基础契约为 `juice-xml-v3`，声明 DATETIME 参数的新查询版本使用 `juice-xml-v4`，**不是完整 MyBatis 或 OGNL**。下面列出的语法才是当前支持范围。不要添加 `resultType`、`parameterType`、`resultMap`、`useGeneratedKeys` 等 MyBatis 属性，也不要假设其他标签、方法或表达式可用。SQL 模板函数与 JOIN 虚拟字段表达式函数、数据库内置 SQL 函数是三套不同能力；`data_api_expression_functions` 查询的是 JOIN 表达式函数，不是模板函数目录。
 
 ## 2. 参数、空值与作用域
 
@@ -46,6 +46,13 @@ SQL 查询接口的 `definitionJSON.sql` 保存 XML 字符串，以 `<select>...
 - **SQL_EXECUTE** 渲染时未填写且没有有效默认值的字段可能完全不存在，直接计算 `test="note != null"` 也可能因找不到 `note` 报错。写模板应使用必填参数、有效默认值，或用始终存在的布尔开关先控制分支，再在分支里访问可选值。`&&` 短路也能避免访问未执行的右侧，但前面的开关本身必须存在。示例见第 7 节。
 - 条件中的 `null` 和 `nil` 都代表空值。单独写 `test="enabled"` 时 `false` 不成立，单独写 `test="amount"` 时 `0` 不成立；如果要区分“未填写”和 `false` / `0`，查询接口应使用 `!= null`。
 - `<bind>` 按出现顺序计算，当前标签内部后续内容可以使用它；嵌套分支、循环和片段中的局部绑定不向外泄漏，内层同名绑定暂时遮蔽外层。`foreach` 的 `item` / `index` 也只在本次循环内部有效。模板输入可通过 `_parameter` 引用整个参数对象，但接口场景建议直接使用声明的参数名。
+
+### DATETIME 参数绑定
+
+- 无前置的数据库查询可用 `data_api_saved_sql_debug` 核对所选版本的 `templateContract`、`dateTimeZone` 和实际参数。旧服务缺少这些字段时不要推断已升级。SQL 调试使用当前语法守卫，时间绑定跟随所选版本。已发布的 v3 保留 RFC3339 偏移，重新选择同一版本不会升级。迁移时另存新版本，检查报表和定时任务引用、边界样本及缓存兼容后再按授权发布。
+- v4 的 `SQL_QUERY` 在平台内按 `Asia/Shanghai` 规范化 DATETIME。绑定占位符时先换算到发布时固定的时区，再输出 `YYYY-MM-DD HH:mm:ss` 和可选小数秒。数组、默认值和导入来源使用同一规则。DATE、普通字符串、模板条件、脚本参数、SQL_EXECUTE 和结果列沿用原规则。不要给占位符加引号，也不要对同一时刻重复换算。
+- MySQL、MariaDB、Doris 读取连接显式配置的 `time_zone`，ClickHouse 读取 `session_timezone`。未配时及 SQL Server 按 `Asia/Shanghai` 绑定。平台不自动设置数据库会话时区。核实实际会话、DATETIME 的存储约定及 TIMESTAMP 的换算规则，尤其是 UTC 数据、夏令时回拨和小数秒精度。显式时区无法解析时先核对 IANA 名称或 UTC 偏移，不能从 SYSTEM 猜测时区。
+- 例如同一时刻 `2026-12-01T00:00:00+08:00` 在北京时间绑定为 `2026-12-01 00:00:00`，在 `+00:00` 绑定为 `2026-11-30 16:00:00`。v3 与 v4、绑定时区不同的发布版不能复用同一 RAW 缓存。
 
 ## 3. XML 和 SQL 中的特殊字符
 
@@ -258,7 +265,7 @@ SQL 查询接口的 `definitionJSON.sql` 保存 XML 字符串，以 `<select>...
 
 - 所有模板受资源预算约束。当前默认上限包括模板 64 KiB、解析节点 4096、深度 64、输入节点 20000、集合 10000 项、输入和生成文本各 1 MiB、绑定参数 10000、渲染步骤 100000；具体调用或数据库可能采用更小限制。`trim` / `split` 中间字符串与字符串拼接共享累计字节预算，`split` 生成的集合项共享累计数量预算。
 - `DATE_SPLIT` 缓存有额外的日期范围、查询形状和模板约束，不等同于普通查询模板：必须能证明起止参数构成必选闭区间；该策略目前不接 `bind` / `include` / `mapper`。具体配置见[结果处理与缓存](processing.md)及实际服务端校验。
-- 保存只追加版本，发布另行切换。`SQL_QUERY` 在保存后使用 `data_api_saved_sql_debug` 传明确的 `versionId` 和代表性 `paramsJSON`，检查生成 SQL、绑定顺序和每个分支；然后用已保存版本查询验证完整 `FINAL`。调试不能预览未保存配置，也不支持 `SQL_EXECUTE`。
+- 保存只追加版本，发布另行切换。含 [preQuery](pre-query.md) 时用 `data_api_saved_query` 按对外参数验证完整查询。无前置的数据库 `SQL_QUERY` 在保存后使用 `data_api_saved_sql_debug` 传明确的 `versionId` 和代表性 `paramsJSON`，检查生成 SQL、绑定顺序和每个分支；然后用已保存版本查询验证完整 `FINAL`。调试不能预览未保存配置，也不支持 `SQL_EXECUTE`。
 - SQL 查询性能分析可选择 `EXPLAIN_ONLY`；`PROFILE` 会实际执行查询，须用户明确选择并设置 `confirmExecution`。写接口根据已授权范围及[写入流程](write-commands.md)处理；不要通过直接执行 DML 来绕过命令入口。
 - 至少检查必填、可选缺失、`0`、`false`、空数组、每个 `choose` 分支、包含特殊字符的字符串和预期 SQL 方言；确认动态写入的 WHERE 与影响范围。渲染或守卫成功不等于数据库执行成功，未做真实数据库验证时应如实说明。
 - 旧 `juice-xml-v2` SQL 发布与当前 v3 契约不匹配：先保存为新版本，再显式发布，固定版本依赖也需更新；不能自动改写旧发布或重放已受理的命令。模板函数由可信后端注册表维护，不能在请求或页面中自行注册。

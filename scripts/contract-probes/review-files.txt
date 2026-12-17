@@ -45,6 +45,7 @@ backend/internal/modules/host/query.go
 backend/internal/modules/identity/users.go
 backend/internal/modules/kafka/service.go
 backend/internal/modules/knowledge/service.go
+backend/internal/modules/mcptool/service.go
 backend/internal/modules/notification/dispatch.go
 backend/internal/modules/notification/preview.go
 backend/internal/modules/notification/service.go
@@ -72,9 +73,11 @@ backend/internal/modules/workspace/file_chunks.go
 backend/internal/modules/workspace/model.go
 backend/internal/modules/workspace/runs.go
 backend/internal/shared/executionpolicy/policy.go
+backend/internal/transport/http/mcp_stream_upload.go
 backend/internal/transport/http/routes.go
 backend/internal/transport/mcp/extensions.go
 backend/internal/transport/mcp/hosts.go
 backend/internal/transport/mcp/invocation.go
+backend/internal/transport/mcp/policy.go
 backend/internal/transport/mcp/portal_access.go
 frontend/admin/src/router/pages.ts

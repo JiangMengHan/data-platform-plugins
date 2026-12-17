@@ -1,11 +1,13 @@
 ---
 name: dev-data-platform-apis
-description: 测试服：在数据开发平台开发查询接口、导入来源接口或写接口，核对源表、SQL 实际输出与目标表。适用于 SQL_QUERY、SQL_EXECUTE、组合查询、调试、发布、版本影响与目录管理。
+description: 测试服：在数据开发平台开发查询接口、导入来源接口或写接口，核对源表、SQL 实际输出与目标表。支持前置查询、跨数据库结果传参、对外参数合并、SQL_QUERY、SQL_EXECUTE、组合查询、调试、发布、版本影响与目录管理。
 ---
 
 **当前环境：测试服。** 只使用 `dev-data-platform` 对应的 MCP 工具，不混用线上插件。日常任务未指定环境时默认测试服。删除、覆盖等操作的环境不明确时先澄清，不能默认执行。
 
 # 接口开发与查询
+
+配置前置查询、合并对外入参或检查结果字段传参时，先读[前置查询取参](references/pre-query.md)。
 
 先选接口用途。给报表查询看 FINAL，跨连接搬明细用允许原始行的 `SQL_QUERY`，同库直接写入用 `SQL_EXECUTE`。开发导入来源或写入接口时，先由 AI [核对源表、SQL 实际输出和目标表](../development-standards/references/table-mapping.md)，再设计字段和写法。单纯查数不要求有目标表。
 
