@@ -64,6 +64,7 @@
   "knowledge_folder_patch",
   "knowledge_patch",
   "knowledge_tree_move_checked",
+  "lineage_change_apply_checked",
   "notification_announcement_send",
   "notification_channel_create",
   "notification_channel_delete",

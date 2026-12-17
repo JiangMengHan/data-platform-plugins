@@ -15,6 +15,7 @@
 | 开发导入接口、分库搬数、同库写入 | [核对源表、SQL 输出与目标表](plugins/data-platform/skills/development-standards/references/table-mapping.md)及[32 库示例](plugins/data-platform/skills/scheduled-tasks/references/import-checks.md) |
 | 查询、发布接口、报表或下载明细 | [SQL 入口差异](plugins/data-platform/skills/apis/references/sql-paths.md)、[报表](plugins/data-platform/skills/reports/SKILL.md)、[后台导出](plugins/data-platform/skills/data-exports/SKILL.md) |
 | 查谁能看报表或面板、维护权限组、给客户端用户授权或撤权 | [客户端报表权限](plugins/data-platform/skills/portal-access/SKILL.md)仅供管理端超级管理员使用。客户端账号在管理端网页维护。 |
+| 查询报表列来源、评估影响、维护字段映射 | [数据血缘](plugins/data-platform/skills/lineage/SKILL.md)。网页只读，插件按授权预览和提交。 |
 | 处理文件、消息、流式入仓 | [Doris 导入](plugins/data-platform/skills/doris-imports/SKILL.md)、[Kafka](plugins/data-platform/skills/kafka/SKILL.md)、[数据 ETL](plugins/data-platform/skills/data-etl/SKILL.md) |
 | 判断权限、诊断故障或核对原操作 | [连接与身份](plugins/data-platform/skills/connect/SKILL.md)、[概览](plugins/data-platform/skills/overview/SKILL.md)、[恢复与回执](plugins/data-platform/skills/recovery/SKILL.md) |
 

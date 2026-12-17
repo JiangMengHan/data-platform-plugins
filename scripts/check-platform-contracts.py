@@ -37,10 +37,12 @@ GROUPS = {
     "workspaces": ["environment_", "workspace_"],
     "notifications": ["notification_"],
     "knowledge": ["knowledge_"],
+    "lineage": ["lineage_"],
     "hosts": ["host_"],
     "kafka": ["kafka_"],
 }
 SPECIAL = {
+    "lineage_change_preview": "预览·签发一次性凭证",
     "portal_access_preview": "预览·签发一次性令牌",
     "connection_test": "测试并记录观测", "connection_test_draft": "测试·换密时消费引用",
     "sensitive_input_begin": "建立输入引用", "workspace_variable_input_begin": "建立变量引用",
