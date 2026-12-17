@@ -16,6 +16,7 @@
 | --- | --- |
 | [工作空间](../../workspaces/SKILL.md) `workspace_delete`、`workspace_node_delete`、`workspace_run_files_delete`、`workspace_variable_delete` | 整空间删除、草稿子树删除、单次运行文件清理和变量删除的范围不同。私有保留区不提供通用撤销。 |
 | [运行环境](../../workspaces/SKILL.md) `environment_delete` | 会移除环境定义及其版本，先核对空间及发布版本引用。 |
+| [定时任务分组](../../scheduled-tasks/SKILL.md#分组与批量整理) `scheduled_task_group_delete` | 按修订删除空组。任务及运行保留，已删除任务恢复时进入未分组。 |
 | [定时任务](../../scheduled-tasks/SKILL.md) `scheduled_task_delete` | 需停用，保留历史和目标数据。只有特定保留未决导入记录的已删除任务能恢复。 |
 | [数据 ETL](../../data-etl/SKILL.md) `data_etl_task_delete` | 需确认执行者退出且无待核对批次。保留运行和 Kafka 资源。 |
 | [Doris 定时作业](../../doris-scheduled-jobs/SKILL.md) `doris_scheduled_job_drop` | 集群级作业删除不可逆。另注意 [Routine Load](../../doris-imports/SKILL.md) 的 `STOP` 永久终止作业。 |

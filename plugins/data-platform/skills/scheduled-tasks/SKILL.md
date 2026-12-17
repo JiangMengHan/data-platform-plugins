@@ -1,6 +1,6 @@
 ---
 name: data-platform-scheduled-tasks
-description: 在数据开发平台配置数据通知、跨库对账、日报和异常告警，安排普通数据同步、同库搬数或汇总、复杂脚本任务。选择任务类型，区分前置查询取参和导入前后步骤，核对来源列、Doris 顺序列和写入影响，创建、启停、改版或删除任务，排查失败和回填结果。
+description: 在数据开发平台配置数据通知、跨库对账、日报和异常告警，安排普通数据同步、同库搬数或汇总、复杂脚本任务。选择任务类型，区分前置查询取参和导入前后步骤，核对来源列、Doris 顺序列和写入影响，管理任务分组、批量移组，创建、启停、改版或删除任务，排查失败和回填结果。
 ---
 
 # 平台定时任务
@@ -33,6 +33,16 @@ description: 在数据开发平台配置数据通知、跨库对账、日报和�
 
 数据通知任务单独配置渠道。其他任务的运行通知默认关闭。只有用户在创建或更新时明确要求，才传 `notifyMode`（`SUCCESS` / `FAILURE` / `ALWAYS`）和 `notifyChannelIds`；`FAILURE` 包含待核对，主动取消不通知。渠道先用 `notification_channel_list` 读取并确认启用；更新时使用 `scheduled_task_api_update_safe`、`scheduled_task_update_safe` 或 `scheduled_task_workspace_update_safe`：同时省略通知模式和渠道时保留当前配置，明确传 `notifyMode: NONE` 才关闭。通知渠道与投递核对见 `data-platform-notifications`。
 
+### 分组与批量整理
+
+四类任务共用一级分组。分组只用于组织和检索，不改变权限、调度或运行。五个分组工具默认关闭，未发现时请超级管理员核对本环境的开放策略。
+
+- 用 `scheduled_task_group_list` 按名称分页查询分组 ID、修订和当前任务数。用 `scheduled_task_list` 的 `groupId` 筛选该组，或用 `ungrouped=true` 只查未分组，两者互斥。均省略时不限分组。可叠加名称、类型及启停状态。定位后核对任务 ID、`revision` 和 `membershipRevision`。
+- 用 `scheduled_task_group_create` 创建唯一名称（1 至 100 字符，保留“全部分组”和“未分组”）。用 `scheduled_task_group_rename` 或 `scheduled_task_group_delete` 时指定分组 `id` 和最新 `revision`。只可删除没有当前任务的组，已删除任务在原组消失后恢复到未分组。
+- 新建任务可传 `groupId`。修改任务时省略会保留原分组，显式更换或清空时同时传该任务的 `membershipRevision`，清空用空字符串。只整理分组时用 `scheduled_task_group_move_checked`，无需重存任务配置。先收集并核对全部目标再变更，以免翻页时漏选。每批 1 至 100 个不同任务，`tasks` 逐项提供 `taskId`、`revision` 和 `membershipRevision`。指定目标 `groupId` 和 `groupRevision`，移回未分组只传 `ungrouped=true`。任一冲突整批不生效，跨批独立。移组后重新读取归属修订。
+- 所有分组命令需明确确认并传 `confirmed=true` 和新的 32 位小写十六进制 `requestId`。提交结果未知用 `scheduled_task_request_get` 按本人原编号和动作 `scheduled_task.group_create`、`scheduled_task.group_rename`、`scheduled_task.group_delete` 或 `scheduled_task.group_move` 核对。维护回执含 `groupId`，移组回执含 `batchId`。查无回执保持未知，禁止重放。
+- `scheduled_task_group_not_found` 刷新重选，`scheduled_task_group_name_exists` 更换名称，`scheduled_task_group_not_empty` 核对剩余任务，`scheduled_task_group_conflict` 重新读取分组及任务并核对变更范围。
+
 ### 任务名称
 
 数据导入、接口执行、数据通知和工作空间脚本四类任务的 `name` 均使用简洁易识别的中文，尽量控制在 10 个字以内。用业务对象加动作，如“游戏订单导入”“每日充值汇总”“短信账号同步”。不要直接复制英文表名、接口编码或脚本文件名。多项目重名时用中文简称区分。编辑已有任务时，用户未要求改名就保留原名。
@@ -44,6 +54,8 @@ description: 在数据开发平台配置数据通知、跨库对账、日报和�
 - 中断后查看 `scheduled_task_api_steps` 或 `scheduled_task_import_evidence` 的 `interruption` 提示。它按第 1 步起算，步骤 `index` 从 0 开始。以实际回执分别列出已成功、明确失败、未发送和待核对的范围。若第 20 步失败，前 19 步可能已写入。先核对第 20 步的批次，再只为确认安全的缺口制定补数方案。Worker 失联、缺少记录、缺少影响行数均不能证明未生效。
 - 若 `steps[].errorCode=data_import_pre_query_empty`，该步前置无匹配，未打开主来源，无读取回执是预期结果。按步骤查看其他来源和后续操作，不把本步当成主 SQL 已读 0 行。
 - 来源完整、`sourceRows="0"`、`batchCounts.total=0`、`writeEffect=not_sent` 且运行成功时，报告“成功，来源 0 行，无需写入”。不要从空页或缺失记录推断 0 行，不扩大窗口补跑。前置和后置接口的影响单独看步骤。
+- 核对运行时间时使用 `startedAt` 和 `finishedAt`，受理时间 `createdAt` 不计入执行耗时。运行中只报截至观察时的已用时间，待核对不以更新时间推算结束时刻。
+- `batchCounts.committedRows` 是整次运行所有已提交批次的 `loadedRows` 精确十进制合计，包含部分写入和已可见批次，不包含未确认及回滚批次。无已提交批次、缺少任一已提交批次行数或旧服务可能不返回该值，缺失不得当作零。不能以单页批次之和推算总量。失败时同时报告已经提交及仍未确认的范围。
 - `batchCounts` 汇总全部目标批次，`committed` 包含已可见批次，`visible` 是已可见的数量。Doris 报告可见性、接收行数 `loadedRows`、过滤行数 `filteredRows` 和未选中行数 `unselectedRows`。明细分页时核实所有批次和计数齐全再求和，缺失不补零。旧版本和重复键可能计入接收行数，实际变更键数需另行对账。其他目标按驱动回执报告已提交批次和已知影响行数。
 - `writeEffect` 只描述目标批次。`not_sent` 未发送，`aborted` 均未提交，`committed_before_stop` 停止前已有提交，`pending_visibility` 已提交待可见，`unknown` 有批次回执未确认，`unconfirmed` 暂无完整结论。旧服务缺少字段时只报告已有证据。历史 `data_import_before_write_failed` 只能证明未发送目标批次，不能据此断定表配置有误。
 - 提交回执缺失按原动作与请求编号查 `scheduled_task_request_get`。结果未知先查原记录，有新证据并获准时才登记核对。告知缺少的证据，不自动重发、重跑或解除阻塞。
