@@ -6,8 +6,11 @@ import argparse
 import copy
 import json
 import re
+import subprocess
 import sys
 from pathlib import Path
+
+import build_hooks
 
 ROOT = Path(__file__).resolve().parent.parent
 SOURCE = ROOT / "plugins/data-platform"
@@ -30,7 +33,7 @@ def hook_config(name: str) -> bytes:
         knowledge = [
             group
             for group in groups
-            if any("knowledge_review.py" in handler.get("command", "") or "knowledge_review.py" in handler.get("commandWindows", "") for handler in group.get("hooks", []))
+            if any(handler.get("command", "").endswith(" knowledge-review") for handler in group.get("hooks", []))
         ]
         if len(knowledge) != 1:
             raise ValueError(f"expected one knowledge {event} hook group")
@@ -39,7 +42,7 @@ def hook_config(name: str) -> bytes:
             local_files = [
                 group
                 for group in groups
-                if any("local_file_input.py" in handler.get("command", "") or "local_file_input.py" in handler.get("commandWindows", "") for handler in group.get("hooks", []))
+                if any(handler.get("command", "").endswith(" local-file") for handler in group.get("hooks", []))
             ]
             if len(local_files) != 1:
                 raise ValueError("expected one local file PreToolUse hook group")
@@ -66,11 +69,11 @@ def generated_files(name: str) -> dict[str, bytes]:
         MARKER: "由 scripts/sync-data-platform-plugins.py 从 plugins/data-platform 生成；修改共享技能后重新生成，不单独修改此目录。\n".encode(),
     }
     hooks = SOURCE / "hooks"
-    for path in sorted(p for p in hooks.rglob("*") if p.is_file()):
+    for path in sorted(p for p in hooks.rglob("*") if p.is_file() and "__pycache__" not in p.parts):
         relative = "hooks/" + path.relative_to(hooks).as_posix()
         output[relative] = hook_config(name) if relative == "hooks/hooks.json" else path.read_bytes()
     skills = SOURCE / "skills"
-    paths = sorted(p for p in skills.rglob("*") if p.is_file())
+    paths = sorted(p for p in skills.rglob("*") if p.is_file() and "__pycache__" not in p.parts)
     names = []
     for path in paths:
         if path.name == "SKILL.md":
@@ -110,7 +113,7 @@ def synchronize(name: str, expected: dict[str, bytes], check: bool) -> bool:
     target = ROOT / "plugins" / name
     if target.is_symlink() or target.exists() and not (target / MARKER).is_file():
         raise ValueError(f"refusing to overwrite an unmanaged plugin: {name}")
-    existing = {p.relative_to(target).as_posix() for p in target.rglob("*") if p.is_file()} if target.exists() else set()
+    existing = {p.relative_to(target).as_posix() for p in target.rglob("*") if p.is_file() and "__pycache__" not in p.parts} if target.exists() else set()
     unexpected = sorted(existing - set(expected))
     if unexpected:
         raise ValueError(f"unexpected files in generated plugin {name}: {', '.join(unexpected)}")
@@ -119,11 +122,14 @@ def synchronize(name: str, expected: dict[str, bytes], check: bool) -> bool:
         dest = target / relative
         if any(parent.is_symlink() for parent in (dest, *dest.parents) if parent != ROOT.parent):
             raise ValueError(f"symlinks are not supported: {dest}")
-        if not dest.is_file() or dest.read_bytes() != content:
+        executable = relative.startswith("hooks/bin/") and not relative.endswith(".exe")
+        if not dest.is_file() or dest.read_bytes() != content or (executable and build_hooks.needs_execute(dest)):
             changed.append(relative)
             if not check:
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 dest.write_bytes(content)
+                if executable:
+                    dest.chmod(0o755)
     if check and changed:
         print(f"{name} is out of date: {', '.join(changed)}", file=sys.stderr)
         return False
@@ -142,6 +148,7 @@ def main() -> int:
             print("shared plugin hook matcher is out of date", file=sys.stderr)
             return 1
         source_hook.write_bytes(expected_source_hook)
+    build_hooks.build(args.check)
     packages = {name: generated_files(name) for name in ENVIRONMENTS}
     results = [synchronize(name, files, args.check) for name, files in packages.items()]
     return 0 if all(results) else 1
@@ -150,6 +157,6 @@ def main() -> int:
 if __name__ == "__main__":
     try:
         raise SystemExit(main())
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, subprocess.CalledProcessError) as exc:
         print(f"plugin synchronization failed: {exc}", file=sys.stderr)
         raise SystemExit(1)

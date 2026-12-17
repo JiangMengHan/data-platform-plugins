@@ -28,6 +28,7 @@ description: 在数据开发平台按业务目标选择开发方式。用于分�
 | --- | --- | --- | --- |
 | 普通数据同步，如将查询明细定期写到另一连接的订单表 | 定时导入 `DATA_IMPORT` | 使用已发布且允许原始行导入的 `SQL_QUERY`。一个或多个来源按顺序写入同一张已有表。来源删除不会自动删除目标行。 | `scheduled_task_create` |
 | 同库搬数、汇总加工，如按日汇总明细写入同库统计表 | 接口执行 `API_EXECUTE` | 单条受支持的 `INSERT INTO … SELECT …` 能在一个执行库内完成时，优先用 `SQL_EXECUTE`。同一实例的不同库仍需分别核对。多个写入步骤独立提交，不能用上一步的结果集给下一步传行。 | `scheduled_task_api_create` |
+| 数据对账、按条件提醒、业务日报 | 数据通知 `DATA_NOTIFICATION` | 取已发布 `SQL_QUERY` 或组合查询的完整结果。先试算，明确字段和接收范围。 | `scheduled_task_notice_create` |
 | 原生能力无法表达的复杂业务处理或跨系统交互，如调用外部服务再处理返回值 | 工作空间脚本 `WORKSPACE_SCRIPT` | 先说明需要脚本的具体原因，核对运行环境、网络、凭据范围和中途失败的影响。普通跨连接同步优先走定时导入。 | `scheduled_task_workspace_create` |
 
 同时符合前两项时，同库且一条受支持的写入 SQL 即可完成，优先在库内执行。需复用查询接口的原始输出、由平台传输数据行时选定时导入。用户指定 Doris 自身调度时另看 [Doris 定时作业](../doris-scheduled-jobs/SKILL.md)。

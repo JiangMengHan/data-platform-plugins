@@ -7,9 +7,9 @@ import json
 import os
 import posixpath
 import re
+import shutil
 import sqlite3
 import subprocess
-import sys
 import tempfile
 import time
 import unittest
@@ -242,6 +242,7 @@ class PluginEnvironmentTest(unittest.TestCase):
         routes = {
             "DATA_IMPORT": ("scheduled_task_create", "SQL_QUERY"),
             "API_EXECUTE": ("scheduled_task_api_create", "SQL_EXECUTE"),
+            "DATA_NOTIFICATION": ("scheduled_task_notice_create", "SQL_QUERY"),
             "WORKSPACE_SCRIPT": ("scheduled_task_workspace_create", None),
         }
         for plugin in sync.ENVIRONMENTS:
@@ -397,6 +398,56 @@ class PluginEnvironmentTest(unittest.TestCase):
                 sync.ROOT = previous_root
 
 
+def invoke_hook(root, event, mode, env, *, powershell=False):
+    config = json.loads((root / "hooks/hooks.json").read_bytes())
+    groups = config["hooks"][event["hook_event_name"]]
+    handler, = [h for g in groups for h in g["hooks"] if h["command"].endswith(" " + mode)]
+    command = handler["commandWindows" if os.name == "nt" else "command"]
+    # Exercise the distributed command, including shell selection and UTF-8 pipes.
+    if powershell:
+        command = ["powershell.exe", "-NoProfile", "-Command", command]
+    result = subprocess.run(command, shell=not powershell, env=env, timeout=handler["timeout"],
+                            input=json.dumps(event, ensure_ascii=False).encode(), capture_output=True, check=True)
+    if result.stderr:
+        raise AssertionError(result.stderr[:200])
+    return json.loads(result.stdout.decode("utf-8"))
+
+
+class HookPackagingTest(unittest.TestCase):
+    def test_all_targets_and_commands_are_packaged(self):
+        for plugin in sync.ENVIRONMENTS:
+            hooks = sync.ROOT / "plugins" / plugin / "hooks"
+            self.assertEqual({p.name for p in (hooks / "bin").iterdir()}, set(sync.build_hooks.TARGETS))
+            self.assertFalse(list(hooks.glob("*.py")))
+            config = json.loads((hooks / "hooks.json").read_bytes())
+            self.assertEqual({k: len(v) for k, v in config["hooks"].items()},
+                             {"PreToolUse": 2, "PostToolUse": 1, "Stop": 1})
+            for groups in config["hooks"].values():
+                for group in groups:
+                    handler, = group["hooks"]
+                    mode = handler["command"].split()[-1]
+                    self.assertIn(mode, ("knowledge-review", "local-file"))
+                    self.assertIn(mode, handler["commandWindows"])
+                    self.assertNotRegex(json.dumps(handler), r"python|py -3|\.py\b")
+
+    def test_installed_path_and_utf8_pipes(self):
+        with tempfile.TemporaryDirectory(prefix="安装 路径 & ", dir=os.environ["TMPDIR"]) as tmp:
+            root = Path(tmp) / "plugin"
+            shutil.copytree(sync.ROOT / "plugins/dev-data-platform", root)
+            env = dict(os.environ, PLUGIN_ROOT=str(root), PLUGIN_DATA=str(Path(tmp) / "状态"))
+            if os.name != "nt":
+                env["PATH"] = "/nonexistent"
+            text = "中文 ✅ <>&\r\n"
+            (Path(tmp) / "脚本.txt").write_bytes(text.encode())
+            event = {"hook_event_name": "PreToolUse", "cwd": tmp,
+                     "tool_name": "mcp__dev_data_platform__workspace_node_save",
+                     "tool_input": {"contentFile": "脚本.txt", "revision": 9007199254740993}}
+            for ps in ([False, True] if os.name == "nt" else [False]):
+                result = invoke_hook(root, event, "local-file", env, powershell=ps)
+                self.assertEqual(result["hookSpecificOutput"]["updatedInput"],
+                                 {"content": text, "revision": 9007199254740993})
+
+
 class KnowledgeReviewHookTest(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix="knowledge-hooks-", dir=os.environ["TMPDIR"])
@@ -405,17 +456,12 @@ class KnowledgeReviewHookTest(unittest.TestCase):
 
     def invoke(self, plugin, event, *, data=True):
         root = sync.ROOT / "plugins" / plugin
-        env = dict(os.environ, PLUGIN_ROOT=str(root), PYTHONDONTWRITEBYTECODE="1")
+        env = dict(os.environ, PLUGIN_ROOT=str(root))
         if data:
             env["PLUGIN_DATA"] = str(self.data)
         else:
             env.pop("PLUGIN_DATA", None)
-        result = subprocess.run(
-            [sys.executable, str(root / "hooks/knowledge_review.py")],
-            input=json.dumps(event, ensure_ascii=False), text=True, capture_output=True, env=env, check=True,
-        )
-        self.assertEqual(result.stderr, "")
-        return json.loads(result.stdout)
+        return invoke_hook(root, event, "knowledge-review", env)
 
     @staticmethod
     def event(plugin, tool, *, session="session-a", turn="turn-a", kind="PostToolUse"):
@@ -438,7 +484,7 @@ class KnowledgeReviewHookTest(unittest.TestCase):
             prefix = "mcp__" + plugin.replace("-", "_") + "__"
             for event in ("PreToolUse", "PostToolUse"):
                 groups = config["hooks"][event]
-                matcher = next(group["matcher"] for group in groups if "knowledge_review.py" in json.dumps(group))
+                matcher = next(group["matcher"] for group in groups if "knowledge-review" in json.dumps(group))
                 for command in commands:
                     self.assertRegex(prefix + command, matcher)
                 for query in ("identity_me", "knowledge_search", "connection_tables", "sql_console_query_start",
@@ -453,7 +499,7 @@ class KnowledgeReviewHookTest(unittest.TestCase):
         for plugin in sync.ENVIRONMENTS:
             root = sync.ROOT / "plugins" / plugin
             config = json.loads((root / "hooks/hooks.json").read_text())
-            group = next(group for group in config["hooks"]["PreToolUse"] if "local_file_input.py" in json.dumps(group))
+            group = next(group for group in config["hooks"]["PreToolUse"] if "local-file" in json.dumps(group))
             prefix = "mcp__" + plugin.replace("-", "_") + "__"
             for tool in ("data_etl_task_create", "data_etl_task_patch", "workspace_node_create", "workspace_node_save"):
                 self.assertRegex(prefix + tool, group["matcher"])
@@ -571,13 +617,8 @@ class LocalFileInputHookTest(unittest.TestCase):
             "tool_name": "mcp__" + plugin.replace("-", "_") + "__" + tool,
             "tool_input": tool_input,
         }
-        env = dict(os.environ, PLUGIN_ROOT=str(root), PYTHONDONTWRITEBYTECODE="1")
-        result = subprocess.run(
-            [sys.executable, str(root / "hooks/local_file_input.py")],
-            input=json.dumps(event, ensure_ascii=False), text=True, capture_output=True, env=env, check=True,
-        )
-        self.assertEqual(result.stderr, "")
-        return json.loads(result.stdout)
+        env = dict(os.environ, PLUGIN_ROOT=str(root))
+        return invoke_hook(root, event, "local-file", env)
 
     def create_input(self, *, file=None, inline=None, confirmed=True):
         config = {
@@ -616,7 +657,7 @@ class LocalFileInputHookTest(unittest.TestCase):
 
     def test_expands_create_and_patch_and_removes_file_field(self):
         mapping = 'root = this.raw\n# "中文" and quotes\n'
-        (self.workspace / "mapping.blobl").write_text(mapping, encoding="utf-8")
+        (self.workspace / "mapping.blobl").write_bytes(mapping.encode())
         for plugin in sync.ENVIRONMENTS:
             result = self.invoke(plugin, "data_etl_task_create", self.create_input(file="mapping.blobl"))
             output = result["hookSpecificOutput"]
@@ -669,7 +710,7 @@ class LocalFileInputHookTest(unittest.TestCase):
 
     def test_expands_workspace_create_and_save_without_confirmation(self):
         content = "print('中文')\n# local file input\n"
-        (self.workspace / "main.py").write_text(content, encoding="utf-8")
+        (self.workspace / "main.py").write_bytes(content.encode())
         for plugin in sync.ENVIRONMENTS:
             for tool in ("workspace_node_create", "workspace_node_save"):
                 with self.subTest(plugin=plugin, tool=tool):

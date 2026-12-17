@@ -1,0 +1,4 @@
+*.go text eol=lf
+go.mod text eol=lf
+plugins/** text=auto eol=lf
+plugins/**/hooks/bin/* binary

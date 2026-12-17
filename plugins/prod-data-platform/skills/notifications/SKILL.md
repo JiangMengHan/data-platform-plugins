@@ -26,9 +26,13 @@ description: 线上：在数据开发平台管理企业微信 Webhook 与邮件�
 - 删除前用 `notification_channel_get` 核对名称、ID、修订、启用状态和脱敏目标，说明投递影响和恢复后仍停用。`notification_channel_delete` 只接收 `id` 和 `confirmed:true`，不校验用户看过的修订。执行前重读，变化时暂停并重新确认。重读无法消除并发窗口，若用户要求严格限定某一修订，说明限制并暂停。服务端在事务内检查当前或待发布任务配置、活动或待核对运行、待发送或发送中投递等引用，若受阻不得自动改任务或取消投递。普通历史版本和终结投递不因此阻塞。
 - `notification_channel_test` 会真实发送固定测试消息，须先确认渠道、接收范围及实际投递意图；`requestId` 用于结果未知时核对，`status=SUCCEEDED` 只表示本次测试被渠道接受；测试允许停用渠道，正式投递还须核对渠道是否启用。SMTP 接受也不保证最终送达。
 
+## 数据通知
+
+按数据条件告警、定期发送日报时，使用[数据通知任务](../scheduled-tasks/references/data-notice.md)。任务配置模板和渠道，查询接口正常返回数据。业务事件 `DATA_NOTIFICATION` 与执行失败提醒分开。渠道和修订从 `notification_channel_list` 取得，试算不外发，投递按运行查看 `deliveries` 和 `notification_delivery_get`。
+
 ## 任务通知
 
-定时任务的创建和更新工具接受：
+数据导入、接口执行、工作空间脚本的创建和更新工具接受：
 
 - `notifyMode`：`NONE`（默认，不通知）、`SUCCESS`、`FAILURE`（包含 `needs_verification`）、`ALWAYS`。
 - `notifyChannelIds`：显式选择的渠道 ID；模式非 `NONE` 时必填，渠道必须启用。

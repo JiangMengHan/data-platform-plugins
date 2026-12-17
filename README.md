@@ -50,25 +50,32 @@ codex plugin add dev-data-platform@data-platform-private
 
 新任务按[定时任务选型](plugins/data-platform/skills/development-standards/SKILL.md#定时任务选型)选择。普通同步优先定时导入，同库搬数和汇总优先 SQL 接口执行，复杂业务或外部系统交互再评估脚本。建表或配置导入前按[导入兼容性检查](plugins/data-platform/skills/scheduled-tasks/references/import-checks.md)逐个核对来源。任务结果与写入影响按[运行结论](plugins/data-platform/skills/scheduled-tasks/SKILL.md#先报告运行结论)分别说明。
 
-## 业务知识复核钩子
+## 插件钩子
+
+从 0.1.136 起，两个环境包各自包含 Windows、macOS 和 Linux 的 x64、ARM64 程序。文件展开和业务知识复核用同一份 Go 源码，运行时无需安装 Go、Python 或第三方包。Windows 通过系统的 `powershell.exe` 选择 `hooks/bin/windows-x64.exe` 或 `windows-arm64.exe`。macOS 和 Linux 使用 `/bin/sh` 和 `uname` 选择对应的可执行文件。钩子直接通过标准输入和输出交换 UTF-8 JSON。
+
+安装或更新后，在 Codex 的 Hooks 页面重新审核并信任对应环境的四条钩子，再开启新会话。仅在列表中看到钩子不能确认它已执行。若仍看到 `py -3`，请核对实际安装的插件版本。启动失败时检查对应程序是否完整、是否允许执行及启动命令是否可用，不需要更改系统脚本执行策略。钩子不扩大平台权限。
+
+### 业务知识复核
 
 插件包含 `PreToolUse`、`PostToolUse` 和 `Stop` 钩子：本轮调用或尝试调用平台登记为 `Command` 的 MCP 工具后，在结束前要求 AI 按知识技能复核是否有值得保存的业务逻辑；仅调用 `Query` 工具不会触发。前置标记用于覆盖宿主不会触发 `PostToolUse` 的失败调用，不能把失败或拒绝视为成功。混合读写的 `sql_console_execute` 按平台的 `Command` 分类处理。钩子按环境和会话轮次隔离，状态只包含无内容的标记，不保存对话、工具参数或结果。未登记的新工具不会触发，平台工具分类变化时需同步命令列表。
 
-运行命令钩子需要 Python 3.9 或更新版本，并由宿主支持插件钩子。安装或更新插件后，应在 Codex 的 Hooks 页面审核并信任对应钩子；未启用、未信任、进程中断或宿主不支持时不保证执行。钩子不会扩大平台写入授权或线上访问范围。
+### 本地文件展开
 
 插件的 `PreToolUse` 钩子还支持两类受控本地文本文件输入：
 
 - 数据 ETL 创建和更新可用 `transformConfigFile` 传当前工作区内相对路径，代替整段内联 `transformConfig`。两个字段必须二选一；操作须已带 `confirmed:true`，文件限制为 512 KiB。
 - 工作空间可用 `contentFile` 创建或保存单个 UTF-8 文本文件，代替内联 `content`。两个字段必须二选一；草稿写入不要求 `confirmed`，允许空文件，单个文件最多 10 MiB，实际还受工作空间可用容量和整个请求的 JSON 编码大小限制。
 
-钩子只读取普通文件，拒绝绝对路径、工作区越界、符号链接、无效 UTF-8、NUL 字节和超限文件，并在 MCP 请求发送前把正文写入对应内联字段、删除文件字段。目录、二进制文件、批量文件和 ZIP 不使用此入口。这样正文不会作为模型生成的工具参数进入模型上下文；但正文仍会经过本地 MCP 传输和网络发送到平台，不应将文件当作秘密载体。钩子未启用、未信任或文件无效时不会发送未展开文件参数，平台也会拒绝直接收到的文件字段。
+钩子只读取普通文件，拒绝绝对路径、工作区越界、符号链接、无效 UTF-8、NUL 字节和超限文件，并在 MCP 请求发送前把正文写入对应内联字段、删除文件字段。目录、二进制文件、批量文件和 ZIP 不使用此入口。这样正文不会作为模型生成的工具参数进入模型上下文；但正文仍会经过本地 MCP 传输和网络发送到平台，不应将文件当作秘密载体。文件无效时钩子拒绝调用。若宿主跳过钩子，平台会拒绝未展开的文件字段。
 
 ## 维护与发布
 
 - `plugins/data-platform/`：共享技能、参考资料、环境图标及基础清单。
 - `plugins/dev-data-platform/`、`plugins/prod-data-platform/`：生成的环境插件，不单独编辑。
 - `.agents/plugins/marketplace.json`：Codex 插件市场清单。
-- `scripts/sync-data-platform-plugins.py`：生成环境插件；`--check` 只核对是否同步。
+- `cmd/data-platform-hook/` 包含钩子源码和测试。`scripts/build_hooks.py` 用 `go.mod` 指定的 Go 工具链交叉编译六个目标，关闭 CGO，移除本地路径与版本库信息。
+- `make sync` 重建钩子并生成两个环境包。`make check` 在任务临时目录重编译、逐字节比对六份程序，检查包内容和执行权限，并通过实际钩子命令运行回归测试。只在当前宿主运行对应的程序，交叉编译不能代替其他系统的运行验证。
 - `scripts/sync-mcp-command-tools.py`：以指定平台源码的 MCP 注册表核对或更新钩子命令列表；插件构建不依赖平台源码。
 - `scripts/verify-data-platform-plugin.py` 与 `scripts/test_platform_plugins.py`：校验资源、环境隔离及技能引用。
 - `tests/`：插件示例的运行与模板测试。
@@ -81,10 +88,10 @@ codex plugin add dev-data-platform@data-platform-private
 
 确认后加 `--write` 重建共享插件中的模块工具表、函数表及脚本目录中的摘要，再按下方命令同步环境包、执行验证和源码比对。不要手改生成的表。核对通过仅表明与指定源码一致，无法替代目标环境工具发现、角色授权、驱动兼容性和真实链路验收。
 
-修改共享技能或环境配置后，更新共享清单版本，执行：
+修改钩子、共享技能或环境配置后，更新共享清单版本。维护者需准备 Go、Python 3、Node.js 和 pnpm。
 
 ```bash
-python3 scripts/sync-data-platform-plugins.py
+make sync
 pnpm install --frozen-lockfile
 make check
 ```

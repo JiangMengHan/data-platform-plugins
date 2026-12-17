@@ -7,14 +7,16 @@ import subprocess
 import sys
 from pathlib import Path
 
+import build_hooks
+
 
 def files(root: Path) -> set[Path]:
     result = {Path(".codex-plugin/plugin.json"), Path(".mcp.json")}
     if (root / "GENERATED.md").is_file():
         result.add(Path("GENERATED.md"))
-    result.update(path.relative_to(root) for path in (root / "assets").rglob("*") if path.is_file())
-    result.update(path.relative_to(root) for path in (root / "skills").rglob("*") if path.is_file())
-    result.update(path.relative_to(root) for path in (root / "hooks").rglob("*") if path.is_file())
+    for folder in ("assets", "skills", "hooks"):
+        result.update(path.relative_to(root) for path in (root / folder).rglob("*")
+                      if path.is_file() and "__pycache__" not in path.parts)
     return result
 
 
@@ -30,7 +32,7 @@ def main() -> int:
     manifest = json.loads((source / ".codex-plugin" / "plugin.json").read_text())
     if manifest.get("name") != args.plugin or not manifest.get("version") or manifest.get("skills") != "./skills/" or manifest.get("mcpServers") != "./.mcp.json" or manifest.get("hooks") != "./hooks/hooks.json":
         raise ValueError("invalid plugin manifest")
-    if not all((source / "hooks" / name).is_file() for name in ("hooks.json", "knowledge_review.py", "local_file_input.py", "command-tools.json")):
+    if not all((source / "hooks" / name).is_file() for name in ("hooks.json", "launch.sh", "GO-LICENSE.txt", "command-tools.json")):
         raise ValueError("missing plugin hook resources")
     for field in ("composerIcon", "logo"):
         icon = manifest.get("interface", {}).get(field, "")
@@ -49,6 +51,8 @@ def main() -> int:
         source_files, installed_files = files(source), files(installed)
         differences = sorted(str(path) for path in source_files ^ installed_files)
         differences.extend(str(path) for path in sorted(source_files & installed_files) if (source / path).read_bytes() != (installed / path).read_bytes())
+        differences.extend(str(path) for path in sorted(source_files & installed_files)
+                           if path.parent == Path("hooks/bin") and build_hooks.needs_execute(installed / path))
         if differences:
             print("plugin package differs from source:", file=sys.stderr)
             for path in differences:

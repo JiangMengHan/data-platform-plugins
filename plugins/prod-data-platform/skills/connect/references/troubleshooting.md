@@ -24,4 +24,4 @@
 
 远程部署URL由用户或维护者明确提供，issuer/resource与部署配置一致；旧CLI不接受MCP条目auth扩展。不要覆盖个人config.toml或读取宿主凭据文件来修连接。
 
-ETL 调用使用 `transformConfigFile`，或工作空间调用使用 `contentFile`，却返回 `local_file_input_unresolved` 时，说明本地钩子没有展开文件，平台不会读取客户端路径。先确认插件已包含 `local_file_input.py`、Hooks 页面已启用并信任对应 `PreToolUse` 钩子；ETL 创建或更新还必须带 `confirmed:true`，工作空间草稿写入不需要该字段。随后开启新会话重新发现插件。文件必须是当前工作区内的单个普通 UTF-8 文本文件，不接受绝对路径、符号链接、目录、二进制或批量内容：ETL 映射不超过 512 KiB 且不能为空，工作空间文件上限为 10 MiB 并允许空文件，旧部署可能仍限 1 MiB，另受空间和 JSON 请求额度限制。不要改用临时 HTTP 客户端规避授权和审计边界。
+ETL 调用使用 `transformConfigFile`，或工作空间调用使用 `contentFile`，却返回 `local_file_input_unresolved` 时，说明本地钩子没有展开文件，平台不会读取客户端路径。先确认 Hooks 页面已启用并信任对应的 `PreToolUse` 文件展开钩子。自 0.1.136 起，该钩子运行插件 `hooks/bin/` 内的程序。Windows 需可运行系统 PowerShell 及对应 x64 或 ARM64 的 .exe，macOS 和 Linux 需保留可执行权限。若仍显示 `py -3`，检查已安装版本和会话是否已更新。ETL 创建或更新还必须带 `confirmed:true`，工作空间草稿写入不需要该字段。随后开启新会话重新发现插件。文件必须是当前工作区内的单个普通 UTF-8 文本文件，不接受绝对路径、符号链接、目录、二进制或批量内容：ETL 映射不超过 512 KiB 且不能为空，工作空间文件上限为 10 MiB 并允许空文件，旧部署可能仍限 1 MiB，另受空间和 JSON 请求额度限制。不要改用临时 HTTP 客户端规避授权和审计边界。

@@ -1,6 +1,6 @@
 ---
 name: dev-data-platform-scheduled-tasks
-description: 测试服：在数据开发平台安排普通数据同步、同库搬数或汇总、复杂脚本任务。选择任务类型，区分前置查询取参和导入前后步骤，核对来源列、Doris 顺序列和写入影响，创建、启停、改版或删除任务，排查失败和回填结果。
+description: 测试服：在数据开发平台配置数据通知、跨库对账、日报和异常告警，安排普通数据同步、同库搬数或汇总、复杂脚本任务。选择任务类型，区分前置查询取参和导入前后步骤，核对来源列、Doris 顺序列和写入影响，创建、启停、改版或删除任务，排查失败和回填结果。
 ---
 
 **当前环境：测试服。** 只使用 `dev-data-platform` 对应的 MCP 工具，不混用线上插件。日常任务未指定环境时默认测试服。删除、覆盖等操作的环境不明确时先澄清，不能默认执行。
@@ -8,6 +8,8 @@ description: 测试服：在数据开发平台安排普通数据同步、同库�
 # 平台定时任务
 
 带前置查询的任务使用接口契约返回的对外参数。前置在步骤执行时取值，未命中时不发起目标写入。详见[前置查询取参](../apis/references/pre-query.md)。
+
+查询结果触发消息用 `DATA_NOTIFICATION`，详见[数据通知](references/data-notice.md)。
 
 先判断谁在搬数据。平台逐行搬到目标表用 `DATA_IMPORT`，让数据库执行已发布写语句用 `API_EXECUTE`，运行脚本用工作空间任务。涉及表间写入时先[比对两端结构与实际投影](../development-standards/references/table-mapping.md)，再设来源、窗口、重跑和对账方式。
 
@@ -25,15 +27,17 @@ description: 测试服：在数据开发平台安排普通数据同步、同库�
 
 新建时按[定时任务选型](../development-standards/SKILL.md#定时任务选型)选择。普通同步优先定时导入，同库搬数和汇总优先 SQL 接口执行，原生能力无法处理的复杂业务或跨系统交互再用工作空间脚本。不要为处理一次失败自动切换执行方式。
 
-先通过宿主发现 `scheduled_task_types` 和本次操作对应的 `scheduled_task_*` 工具，并以实际工具 schema 为准。接口执行、工作空间脚本与数据导入使用不同的创建、更新和运行工具，共享任务启停及运行记录。若缺少相应工具，按连接排查流程核对服务端及插件版本。
+使用 `scheduled_task_list` 时，`taskType` 可选 `DATA_IMPORT`（数据导入）、`API_EXECUTE`（接口执行）、`DATA_NOTIFICATION`（数据通知）或 `WORKSPACE_SCRIPT`（工作空间脚本）。可与 `keyword`、`enabled` 组合，服务端先筛选再分页。不限类型时省略该字段。
+
+先通过宿主发现 `scheduled_task_types` 和本次操作对应的 `scheduled_task_*` 工具，并以实际工具 schema 为准。数据通知、接口执行、工作空间脚本与数据导入使用不同的创建、更新和运行工具，共享任务启停及运行记录。若缺少相应工具，按连接排查流程核对服务端及插件版本。
 
 `scheduled_task_worker_status({})` 由管理员只读查询 Worker 的心跳、状态、各能力就绪情况和已登记活动运行数。`starting` / `draining` / `stopped` 可能暂时不受理新运行；结合 `online`、`heartbeatAt` 和对应运行记录判断，旧心跳不证明旧进程已停止，也不证明任务完成。多个导入运行共享有界的批次写入限额，额度被占用时等待，等待受运行上下文约束；已发送或结果未知的批次不自动重发。请求结果未知先按原请求 ID 核对，不盲目重发。
 
-运行通知默认关闭。只有用户在创建或更新时明确要求，才传 `notifyMode`（`SUCCESS` / `FAILURE` / `ALWAYS`）和 `notifyChannelIds`；`FAILURE` 包含待核对，主动取消不通知。渠道先用 `notification_channel_list` 读取并确认启用；更新时使用 `scheduled_task_api_update_safe`、`scheduled_task_update_safe` 或 `scheduled_task_workspace_update_safe`：同时省略通知模式和渠道时保留当前配置，明确传 `notifyMode: NONE` 才关闭。通知渠道与投递核对见 `dev-data-platform-notifications`。
+数据通知任务单独配置渠道。其他任务的运行通知默认关闭。只有用户在创建或更新时明确要求，才传 `notifyMode`（`SUCCESS` / `FAILURE` / `ALWAYS`）和 `notifyChannelIds`；`FAILURE` 包含待核对，主动取消不通知。渠道先用 `notification_channel_list` 读取并确认启用；更新时使用 `scheduled_task_api_update_safe`、`scheduled_task_update_safe` 或 `scheduled_task_workspace_update_safe`：同时省略通知模式和渠道时保留当前配置，明确传 `notifyMode: NONE` 才关闭。通知渠道与投递核对见 `dev-data-platform-notifications`。
 
 ### 任务名称
 
-数据导入、接口执行和工作空间脚本三类任务的 `name` 均使用简洁易识别的中文，尽量控制在 10 个字以内。用业务对象加动作，如“游戏订单导入”“每日充值汇总”“短信账号同步”。不要直接复制英文表名、接口编码或脚本文件名。多项目重名时用中文简称区分。编辑已有任务时，用户未要求改名就保留原名。
+数据导入、接口执行、数据通知和工作空间脚本四类任务的 `name` 均使用简洁易识别的中文，尽量控制在 10 个字以内。用业务对象加动作，如“游戏订单导入”“每日充值汇总”“短信账号同步”。不要直接复制英文表名、接口编码或脚本文件名。多项目重名时用中文简称区分。编辑已有任务时，用户未要求改名就保留原名。
 
 ## 先报告运行结论
 
@@ -45,6 +49,10 @@ description: 测试服：在数据开发平台安排普通数据同步、同库�
 - `batchCounts` 汇总全部目标批次，`committed` 包含已可见批次，`visible` 是已可见的数量。Doris 报告可见性、接收行数 `loadedRows`、过滤行数 `filteredRows` 和未选中行数 `unselectedRows`。明细分页时核实所有批次和计数齐全再求和，缺失不补零。旧版本和重复键可能计入接收行数，实际变更键数需另行对账。其他目标按驱动回执报告已提交批次和已知影响行数。
 - `writeEffect` 只描述目标批次。`not_sent` 未发送，`aborted` 均未提交，`committed_before_stop` 停止前已有提交，`pending_visibility` 已提交待可见，`unknown` 有批次回执未确认，`unconfirmed` 暂无完整结论。旧服务缺少字段时只报告已有证据。历史 `data_import_before_write_failed` 只能证明未发送目标批次，不能据此断定表配置有误。
 - 提交回执缺失按原动作与请求编号查 `scheduled_task_request_get`。结果未知先查原记录，有新证据并获准时才登记核对。告知缺少的证据，不自动重发、重跑或解除阻塞。
+
+## 数据通知
+
+选择已启用的表格查询接口，使用 `scheduled_task_notice_contract` 核对版本、稳定字段和外部入参，按[触发条件与模板](references/data-notice.md)配置。先用 `scheduled_task_notice_preview` 只读试算。确认外发字段、接收渠道和计划后，用 `scheduled_task_notice_create` 创建默认停用任务，或 `scheduled_task_notice_update_safe` 按修订完整更新。启用与正式运行可能外发，`scheduled_task_notice_run_now` 不用于试算。新工具默认关闭，缺失时先核对环境及开放状态。
 
 ## 接口执行
 

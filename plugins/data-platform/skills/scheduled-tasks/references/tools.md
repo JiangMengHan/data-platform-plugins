@@ -19,7 +19,12 @@
 | `scheduled_task_import_acknowledge` | 命令·确认 | 仅在用户明确确认原读写已停止并核查影响后解除后续运行阻塞。不会修复任务或变更原结果。原运行仍未知，保留凭据占用及证据，不重发。 | `id` `requestId` `revision` `confirmed` | — |
 | `scheduled_task_import_evidence` | 查询 | 查看原运行的 runPhase、失败原因、步骤及整次批次统计。中断时 interruption 标出成功前缀和停止位置，另核对已提交批次。分库来源见步骤 sourceDatabase，执行机生成的列见 target.observedMicrosColumn，部分列更新见 target.dorisPartialUpdate。失败步骤的 columnIssue 可含来源与目标列位置（从 1 开始）、类型及安全目标列名。历史或无法定位列时可缺失。步骤 data_import_pre_query_empty 表示前置无匹配、未读取该来源。仅成功且完整读取 0 行、无批次时报告来源 0 行。writeEffect 表示目标批次影响，前后接口单独看步骤。Doris 另核对可见性，loadedRows 只统计导入接收行数，无法推算实际更新键数。其他数据库报告提交结果，缺失计数不按零处理。步骤 legacy=true 表示旧版未记录步骤回执，展示的未知不是已保存的步骤事实；不重发写入。 | `id` | `page` `pageSize` |
 | `scheduled_task_import_target_check` | 查询 | 创建或更新定时导入前只读检查已有目标表，返回连接代次、模型和列数。Doris 唯一键表返回 keyColumns，映射顺序列另给 sequenceColumn 和 sequenceType。唯一键默认整行更新。dorisPartialUpdate=true 仅限写时合并，逐来源须含全部键和部分业务列，省略列保留旧值，NULL 会写空，新键尝试插入。检查 partialUpdateIssue。映射顺序值仍须非空，显式 observedMicrosColumn 由执行机生成，仅隐藏顺序列不支持。MySQL/MariaDB 来源 TIMESTAMP 保留会话时间和小数秒。Doris 支持 TEXT、STRING、布尔和浮点。可无损表示的数值和时间按实际值检查，超出范围停止，已提交批次保留。列不支持时按 targetTable 核对原因。可传单个来源的 sourceColumnNames，按原始列名检查缺列、重名、未匹配和不可写列，返回 sourceColumnCheck，索引从 0 开始。不执行来源查询，不验证来源类型或行值。 | `connectionId` `database` `table` | `dorisPartialUpdate` `observedMicrosColumn` `schema` `sourceColumnNames` |
-| `scheduled_task_list` | 查询 | 分页查询平台定时任务。 | — | `deletedUnresolved` `enabled` `keyword` `page` `pageSize` |
+| `scheduled_task_list` | 查询 | 按名称、任务类型和启停状态筛选平台定时任务后分页。 | — | `deletedUnresolved` `enabled` `keyword` `page` `pageSize` `taskType` |
+| `scheduled_task_notice_contract` | 查询 | 按查询接口 id 读取当前已启用发布版本、稳定结果字段和外部参数，不执行查询。 | `id` | — |
+| `scheduled_task_notice_create` | 命令·确认 | 保存默认停用的数据通知任务。先核对查询版本、模板字段、业务渠道和失败渠道修订。启用后可对外发送。 | `requestId` `confirmed` `name` `rule` `definition` | — |
+| `scheduled_task_notice_preview` | 查询 | 按可选 scheduledAt 与当前管理员身份只读查询完整 FINAL，校验条件、模板和渠道修订，返回命中情况与预览，不发送。 | `name` `rule` `definition` | `scheduledAt` |
+| `scheduled_task_notice_run_now` | 命令·确认 | 按已确认的任务修订正式查询，命中条件时向已配置渠道外发。受理后按运行编号核对，未知时不得重放。 | `id` `requestId` `revision` `confirmed` | — |
+| `scheduled_task_notice_update_safe` | 命令·确认 | 按任务 id 和 revision 完整更新通知配置，启用中的任务会按新配置执行，已受理运行仍使用原快照。 | `id` `revision` `requestId` `confirmed` `name` `rule` `definition` | — |
 | `scheduled_task_request_get` | 查询 | 按同一操作者、原动作与原请求 ID 查询受理结果；查无记录不证明未执行。 | `action` `requestId` | — |
 | `scheduled_task_restore` | 命令·确认 | 恢复已删除但仍有待核对导入或接口执行的任务；恢复后任务保持停用，原运行和证据不改变。 | `id` `requestId` `revision` `confirmed` | — |
 | `scheduled_task_run_cancel` | 命令·确认 | 确认后提交取消意图；外部写入是否停止仍需核对。 | `id` `requestId` `revision` `confirmed` | — |

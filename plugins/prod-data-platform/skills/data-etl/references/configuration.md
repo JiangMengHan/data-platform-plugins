@@ -104,7 +104,7 @@ root = $rows.enumerated().map_each(item -> "%s|%s".format(
 }
 ```
 
-钩子要求调用同时带 `confirmed:true`，只读取当前工作区内的普通 UTF-8 文件，最大 512 KiB，拒绝绝对路径、工作区越界和符号链接；它不在钩子状态或普通输出中保存文件正文。文件被读取一次后，发送的就是该次读取的完整内容。若返回 `local_file_input_unresolved`，检查插件是否启用并信任 `local_file_input.py` 钩子；仍未生效时开启新会话。该机制不改变平台鉴权、审计或请求核对，也不能把文件正文当作不会离开电脑的秘密。
+钩子要求调用同时带 `confirmed:true`，只读取当前工作区内的普通 UTF-8 文件，最大 512 KiB，拒绝绝对路径、工作区越界和符号链接；它不在钩子状态或普通输出中保存文件正文。文件被读取一次后，发送的就是该次读取的完整内容。若返回 `local_file_input_unresolved`，检查插件是否已启用，以及 `PreToolUse` 文件展开钩子是否已获信任；仍未生效时开启新会话。该机制不改变平台鉴权、审计或请求核对，也不能把文件正文当作不会离开电脑的秘密。
 
 修改已保存任务时，先读取完整配置，用 `data_etl_task_patch` 提交 `id`、当前 `revision`、新 `requestId`、`confirmed:true` 和 `patch.transformConfig` 中的**完整 Bloblang 文本**，或提交与它互斥的 `patch.transformConfigFile`。保存创建新修订，运行中任务继续使用原修订；应用新版本前先确认旧运行停止。原请求结果未知时按原 `requestId` 核对，不重复提交。
 
