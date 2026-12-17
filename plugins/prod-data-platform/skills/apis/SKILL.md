@@ -7,6 +7,9 @@ description: 线上：在数据开发平台开发查询接口、导入来源接�
 
 # 接口开发与查询
 
+对外授权、反查外部调用方和按调用方下载 Markdown 只用[接口开放](../open-api/SKILL.md)。发布影响中的 usage.externalRoutes 统计直接固定引用（含停用），不代表可调用数量。内部发布不会自动切换外部路径。
+
+
 配置前置查询、合并对外入参或检查结果字段传参时，先读[前置查询取参](references/pre-query.md)。
 
 先选接口用途。给报表查询看 FINAL，跨连接搬明细用允许原始行的 `SQL_QUERY`，同库直接写入用 `SQL_EXECUTE`。开发导入来源或写入接口时，先由 AI [核对源表、SQL 实际输出和目标表](../development-standards/references/table-mapping.md)，再设计字段和写法。单纯查数不要求有目标表。

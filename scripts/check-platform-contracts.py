@@ -20,7 +20,7 @@ BASELINE = PROBES / "contracts.json"
 # Longest prefix wins. Ambiguous or new modules must be explicitly routed.
 GROUPS = {
     "connect": ["identity_", "sensitive_input_"],
-    "recovery": ["operation_", "native_read_", "data_api_cache_", "data_api_query_log", "data_api_query_trace"],
+    "recovery": ["operation_", "native_read_", "data_api_cache_", "data_api_query_log", "data_api_query_trace", "data_api_call_"],
     "overview": ["platform_overview_"],
     "users": ["user_"],
     "portal-access": ["portal_"],
@@ -37,11 +37,13 @@ GROUPS = {
     "workspaces": ["environment_", "workspace_"],
     "notifications": ["notification_"],
     "knowledge": ["knowledge_"],
+    "open-api": ["open_api_"],
     "lineage": ["lineage_"],
     "hosts": ["host_"],
     "kafka": ["kafka_"],
 }
 SPECIAL = {
+    "open_api_change_preview": "预览·签发一次性凭证",
     "lineage_change_preview": "预览·签发一次性凭证",
     "portal_access_preview": "预览·签发一次性令牌",
     "connection_test": "测试并记录观测", "connection_test_draft": "测试·换密时消费引用",

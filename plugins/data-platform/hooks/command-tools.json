@@ -74,6 +74,7 @@
   "notification_channel_test",
   "notification_channel_update",
   "notification_delivery_resend",
+  "open_api_change_apply_checked",
   "portal_access_patch",
   "portal_group_create",
   "portal_group_delete",

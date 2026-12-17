@@ -15,6 +15,7 @@
 | 开发导入接口、分库搬数、同库写入 | [核对源表、SQL 输出与目标表](plugins/data-platform/skills/development-standards/references/table-mapping.md)及[32 库示例](plugins/data-platform/skills/scheduled-tasks/references/import-checks.md) |
 | 查询、发布接口、报表或下载明细 | [SQL 入口差异](plugins/data-platform/skills/apis/references/sql-paths.md)、[报表](plugins/data-platform/skills/reports/SKILL.md)、[后台导出](plugins/data-platform/skills/data-exports/SKILL.md) |
 | 查谁能看报表或面板、维护权限组、给客户端用户授权或撤权 | [客户端报表权限](plugins/data-platform/skills/portal-access/SKILL.md)仅供管理端超级管理员使用。客户端账号在管理端网页维护。 |
+| 管理外部接口授权、下载 Markdown 文档 | [接口开放](plugins/data-platform/skills/open-api/SKILL.md)，仅超级管理员。密钥签发和轮换在管理端完成。 |
 | 查询报表列来源、评估影响、维护字段映射 | [数据血缘](plugins/data-platform/skills/lineage/SKILL.md)。网页只读，插件按授权预览和提交。 |
 | 处理文件、消息、流式入仓 | [Doris 导入](plugins/data-platform/skills/doris-imports/SKILL.md)、[Kafka](plugins/data-platform/skills/kafka/SKILL.md)、[数据 ETL](plugins/data-platform/skills/data-etl/SKILL.md) |
 | 判断权限、诊断故障或核对原操作 | [连接与身份](plugins/data-platform/skills/connect/SKILL.md)、[概览](plugins/data-platform/skills/overview/SKILL.md)、[恢复与回执](plugins/data-platform/skills/recovery/SKILL.md) |
@@ -61,6 +62,10 @@ codex plugin add dev-data-platform@data-platform-private
 
 插件包含 `PreToolUse`、`PostToolUse` 和 `Stop` 钩子：本轮调用或尝试调用平台登记为 `Command` 的 MCP 工具后，在结束前要求 AI 按知识技能复核是否有值得保存的业务逻辑；仅调用 `Query` 工具不会触发。前置标记用于覆盖宿主不会触发 `PostToolUse` 的失败调用，不能把失败或拒绝视为成功。混合读写的 `sql_console_execute` 按平台的 `Command` 分类处理。钩子按环境和会话轮次隔离，状态只包含无内容的标记，不保存对话、工具参数或结果。未登记的新工具不会触发，平台工具分类变化时需同步命令列表。
 
+[血缘复核名单](plugins/data-platform/hooks/lineage-tools.json)是命令名单的子集。接口和报表的创建、版本保存与发布，ETL、定时导入、定时写入、脚本及相关 Doris 对象的变更会在同一次提醒中加入[字段血缘复核](plugins/data-platform/skills/lineage/SKILL.md)。通用 SQL 工具也可能改变结构，因此先按本轮实际操作判断。只读 SQL、仅改说明或未生效的操作不据此登记血缘。单独提交血缘、维护知识、管理权限、清理缓存或触发既有任务只复核业务知识。混合操作保留血缘提醒。
+
+钩子只依据工具名标记待复核类别，不解析 SQL 或结果，不访问平台。每个环境每轮最多提醒一次。未明确委托维护血缘时只报告有依据的缺口或待核对项，不发起变更预览或提交。仍须按原授权、确认和结果核对流程执行。标记目录每个 UTC 小时最多扫描一次，清理超过 24 小时的空标记。
+
 ### 本地文件展开
 
 插件的 `PreToolUse` 钩子还支持两类受控本地文本文件输入：
@@ -97,7 +102,7 @@ pnpm install --frozen-lockfile
 make check
 ```
 
-平台 MCP 工具或 `Query` / `Command` 分类变化时，先从对应版本的平台源码同步并核对命令列表，再执行上面的同步与检查：
+平台 MCP 工具或 `Query` / `Command` 分类变化时，先从对应版本的平台源码同步并核对命令列表，再执行上面的同步与检查。同时检查新增或调整的命令是否可能改变字段依赖、版本绑定或加工规则，按实际用途维护共享的 `hooks/lineage-tools.json`。同步时会拒绝重复、未排序、非命令或血缘自身的工具。
 
 ```bash
 python3 scripts/sync-mcp-command-tools.py --registry ../data-platform/backend/internal/transport/mcp/registry.go --write

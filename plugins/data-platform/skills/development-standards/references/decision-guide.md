@@ -26,6 +26,7 @@ AI 在开发时主动读元数据、比较字段、确定业务键和窗口、�
 | 跨库、跨连接离线同步 | [原始行接口](../../apis/references/import-source.md) 与 [两端字段核对](table-mapping.md) | DATA_IMPORT 每个来源独立读取、顺序写同一目标。先验每个来源的原始列和目标类型。目标检查只拿列名时无法验证所有实际值。 |
 | 纯 Doris 定时 INSERT | [Doris Job](../../doris-scheduled-jobs/SKILL.md) | 仅在 Doris 端完成且调度表达能力匹配时使用。核对 Job 和实际 Task 状态，勿同时再挂一次平台定时任务。 |
 | 一批文件进 Doris | [Stream Load](../../doris-imports/SKILL.md) | 确认文件格式、总字节、摘要、分片、目标、过滤容忍度和标签。上传完成、提交成功、数据可见分开核对。 |
+| 对外接口授权与文档 | [接口开放](../../open-api/SKILL.md) | 超级管理员按调用方维护，文档仅 Markdown。 |
 | 字段来源、影响范围、补录与修正关系 | [数据血缘](../../lineage/SKILL.md) | 区分取值与条件。仅在用户委托后通过插件维护。 |
 | Kafka 持续入仓 | [Kafka](../../kafka/SKILL.md)、[数据 ETL](../../data-etl/SKILL.md)、[Routine Load](../../doris-imports/SKILL.md) | 能直接消费的格式可直接导入。要改消息形状时先预览 Bloblang、再写目标 Topic。分开核对分区位点、过滤、积压、重复和下游可见性。 |
 | 复杂算法、外部协议、文件加工 | [工作空间](../../workspaces/SKILL.md) | 固定运行环境和发布版本，明确文件、凭据与网络范围。为每次写入设计业务去重键、进度记录和失败恢复。脚本不自动继承平台数据库会话设置。 |

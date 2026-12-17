@@ -1,6 +1,6 @@
 # 诊断与RAW缓存
 
-核对操作日志时用 `operation_log_actions`、`operation_log_actors` 读取筛选项，`operation_log_list` 的分页、操作者、模块与时间放入 `filter`。已知操作号用 `operation_log_get`。
+核对操作日志时用 `operation_log_actions`、`operation_log_actors` 读取筛选项，`operation_log_list` 的分页、操作者、模块与时间放入 `filter`。可在 filter 内按 channel、actorDomain、entryPoint、requestId、runId 精确筛选。管理端网页、报表客户端、MCP 和独立上传分别是 admin_web、portal_web、mcp 和 mcp_upload。已知操作号用 `operation_log_get`。
 
 `data_api_cache_current_namespace` 找当前发布绑定，`data_api_cache_namespaces` 查历史空间，`data_api_cache_namespace` 复核 revision 和 epoch。用 `data_api_cache_entries` 读取结构化 key 和 fence，`data_api_cache_entry` 默认只看元数据。获准删除单条时用 `data_api_cache_delete_entry` 绑定已读代次。
 
@@ -20,3 +20,9 @@
 RAW缓存是源结果，不是经过transform/lookup/summary的当前FINAL。先列条目与安全元数据；用户明确需要内容时才用受控内容入口。删除和失效按各工具确认及版本契约，当前没有专用预热工具，不将清缓存作为重试未知写入的步骤。SQL_QUERY缓存配置最小NONE，DURATION用`{"strategy":"DURATION","durationSeconds":60}`；其他策略须依当前已提供定义配置，不猜字段。
 
 对缓存清空、删除条目和清理历史代次，在调用前生成并保存 32 位小写十六进制 `attemptId`。响应丢失时，用同一 `attemptId` 和原工具名调用 `operation_attempt_get` 查本人审计；如得到唯一 `operationId`，再使用 `data_api_cache_operation` 查询原失效事实。未找到、存在多条或事实尚不明确时保留未知，不自行重复提交。`attemptId` 仅用于关联，不是幂等键。
+
+## 逻辑调用与执行节点
+
+- `data_api_call_list` 每项是一次逻辑调用，支持 apiId、versionId、channel、purpose、entryPoint、ownerId、actorId、taskRunId、operationId、requestId、callId 和 status 等条件。默认七天，日期使用含时区的 RFC3339。手动任务按原发起通道查询，计划触发为 scheduler，执行主体另看 actorDomain 和 actorId。open_api 是外部访问，开放授权调整仍查管理员的操作日志。
+- 把列表项 id 传给 `data_api_call_get` 的 callId，核对 status、executionStatus、deliveryStatus、failureStage、errorCode 与 effect。底层成功后仍可能投影或复核失败，服务端已生成或写出不表示对端保存。traceId 可交给 `data_api_query_trace` 查看已保留的查询节点，nodeCount 是观测数。固定数据、SQL 写入与导入 RAW 可能没有表格查询节点。数值缺失不能解释为零。
+- 调用摘要与节点异步记录，清理、进程退出或队列压力下可能缺失。查不到时不要断言没有执行。写入仍按本人原工具和原尝试号、任务步骤或专用回执核对，不能根据日志状态自动重发。

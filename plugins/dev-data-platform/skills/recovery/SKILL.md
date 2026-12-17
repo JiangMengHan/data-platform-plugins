@@ -13,7 +13,7 @@ description: 测试服：核对数据开发平台命令的原始回执、超时�
 
 查找工具、确认要求或必填参数时，按需查[本模块工具表](references/tools.md)。
 
-查询故障先用 `data_api_query_logs` 缩小窗口，再用 `data_api_query_log_get` 和 `data_api_query_trace`。固定数据查询不记录这类诊断。参数摘要和阶段分别最多保留 200 项、64 项。超预算时看 `detailCoverage` 中保留和省略的数量，不能将明细省略理解为查询结果不完整。日志投递或持久化失败仍可能缺整条记录。不能把诊断当作完备执行证据。`data_api_cache_clear` 推进代次，`data_api_cache_prune` 维护历史代次，均需确认。
+接口调用优先用 `data_api_call_list` 按入口、用途、任务或接口定位，再用 `data_api_call_get` 按 callId 核对执行、交付与操作编号。两个新增查询默认关闭，未启用时请超级管理员核对策略。查询节点故障用 `data_api_query_logs` 缩小窗口，再用 `data_api_query_log_get` 和 `data_api_query_trace`。固定数据查询不记录这类诊断。参数摘要和阶段分别最多保留 200 项、64 项。超预算时看 `detailCoverage` 中保留和省略的数量，不能将明细省略理解为查询结果不完整。日志投递或持久化失败仍可能缺整条记录。不能把诊断当作完备执行证据。`data_api_cache_clear` 推进代次，`data_api_cache_prune` 维护历史代次，均需确认。
 
 多项关联业务操作或单项高风险操作（含线上删除）先按[任务方案与高风险操作确认](../task-planning/SKILL.md)核对影响并取得明确认可。已批准的同一方案无需逐步重复确认。
 

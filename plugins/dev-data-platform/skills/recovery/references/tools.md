@@ -15,6 +15,8 @@
 | `data_api_cache_namespaces` | 查询 | 按接口分页读取实际 RAW 缓存命名空间。 | `id` | `page` `pageSize` |
 | `data_api_cache_operation` | 查询 | 按原操作编号核对持久缓存失效事实，不凭当前内存键推断结果。 | `operationId` | — |
 | `data_api_cache_prune` | 命令·确认 | 确认后有界维护指定时刻之前的历史 epoch，不回退当前代。 | `namespaceId` `revision` `confirmed` `before` | `attemptId` `limit` |
+| `data_api_call_get` | 查询 | 按 callId 核对发起人、执行主体、选版、执行和交付。traceId 可查执行节点，未记录不能推断未执行。 | `callId` | — |
+| `data_api_call_list` | 查询 | 按时间、接口、入口、用途、任务或操作编号分页检索逻辑调用，包含预览、RAW 和写入。结果为尽力记录的摘要，写入以原审计及回执为准。 | — | `actorId` `apiId` `apiType` `callId` `channel` `entryPoint` `from` `operationId` `ownerId` `page` `pageSize` `purpose` `requestId` `status` `taskRunId` `to` `versionId` |
 | `data_api_query_log_get` | 查询 | 读取单次脱敏查询诊断与固定调用树身份。detailCoverage 列出参数和阶段摘要的总数、省略数与原因，旧记录可能缺失。stages&#91;&#93;.nativeState 是原生读取停止状态的尽力观察，缺失不代表已经停止。 | `logId` | — |
 | `data_api_query_logs` | 查询 | 按日期、接口、版本、trace、状态、类型或来源分页读取脱敏日志；summaryOnly 可只取摘要。detailCoverage 标明参数和阶段的保留及省略情况。无 SQL、参数值或结果正文。 | — | `apiId` `apiType` `from` `page` `pageSize` `source` `status` `summaryOnly` `to` `traceId` `versionId` |
 | `data_api_query_trace` | 查询 | 读取指定 trace 的有界已保留调用节点；区分节点截断与节点内详情省略（detailCoverage），标明缺失父节点与保留窗口，不保证覆盖全部执行。 | `traceId` | `limit` |
@@ -25,4 +27,4 @@
 | `operation_log_actions` | 查询 | 无参数读取已登记审计动作及模块，不执行操作。 | — | — |
 | `operation_log_actors` | 查询 | 无参数读取操作日志操作者筛选候选，按稳定ID筛选。 | — | — |
 | `operation_log_get` | 查询 | 按审计操作id读取安全操作日志，与业务请求编号不同。 | `id` | — |
-| `operation_log_list` | 查询 | 在filter对象中提供分页、日期、操作者和模块筛选，读取统一操作日志；条件不放在根级。 | `filter` | — |
+| `operation_log_list` | 查询 | 在filter对象中提供分页、日期、操作者及身份域、模块、channel、entryPoint、requestId、runId 筛选，读取统一操作日志；条件不放在根级。 | `filter` | — |

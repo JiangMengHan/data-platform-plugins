@@ -100,3 +100,7 @@ backend/internal/transport/mcp/lineage.go
 backend/internal/transport/mcp/policy.go
 backend/internal/transport/mcp/portal_access.go
 frontend/admin/src/router/pages.ts
+backend/internal/modules/dataapi/call.go
+backend/internal/modules/dataapi/diagnostic/calls.go
+backend/internal/modules/audit/service.go
+backend/internal/transport/mcp/access_log.go

@@ -12,20 +12,28 @@ import (
 	"time"
 )
 
-var markerName = regexp.MustCompile(`^[0-9a-f]{64}\.(pending|reviewed)$`)
+var markerName = regexp.MustCompile(`^([0-9a-f]{64}\.(pending|lineage|reviewed)|\.sweep-[0-9]{10})$`)
+
+func listedTool(root, list, tool string) (bool, error) {
+	raw, err := os.ReadFile(filepath.Join(root, "hooks", list))
+	if err != nil {
+		return false, err
+	}
+	var commands []string
+	if err := json.Unmarshal(raw, &commands); err != nil {
+		return false, err
+	}
+	return slices.Contains(commands, tool), nil
+}
 
 func review(e event, root, data, name string) (object, error) {
 	switch e.Kind {
 	case "PreToolUse", "PostToolUse":
-		raw, err := os.ReadFile(filepath.Join(root, "hooks", "command-tools.json"))
+		command, err := listedTool(root, "command-tools.json", e.Tool)
 		if err != nil {
 			return nil, err
 		}
-		var commands []string
-		if err := json.Unmarshal(raw, &commands); err != nil {
-			return nil, err
-		}
-		if !slices.Contains(commands, e.Tool) {
+		if !command {
 			return object{}, nil
 		}
 	case "Stop":
@@ -44,7 +52,7 @@ func review(e event, root, data, name string) (object, error) {
 			return nil, err
 		}
 	}
-	if err := cleanExpired(dir); err != nil {
+	if err := cleanExpired(dir, time.Now()); err != nil {
 		if e.Kind == "Stop" && errors.Is(err, os.ErrNotExist) {
 			return object{}, nil
 		}
@@ -53,38 +61,61 @@ func review(e event, root, data, name string) (object, error) {
 	// Keep the previous JSON array key format for in-flight ASCII session and turn IDs.
 	key := fmt.Sprintf(`[%q, %q, %q]`, name, e.Session, e.Turn)
 	base := filepath.Join(dir, fmt.Sprintf("%x", sha256.Sum256([]byte(key))))
-	pending, reviewed := base+".pending", base+".reviewed"
+	pending, lineage, reviewed := base+".pending", base+".lineage", base+".reviewed"
 	if _, err := os.Lstat(reviewed); err == nil {
 		if e.Kind == "Stop" {
 			removeMarker(pending)
+			removeMarker(lineage)
 		}
 		return object{}, nil
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return nil, err
 	}
 	if e.Kind != "Stop" {
-		_, err := createMarker(pending)
+		// Preserve knowledge review even if the optional classification is damaged.
+		if _, err := createMarker(pending); err != nil {
+			return nil, err
+		}
+		needsLineage, err := listedTool(root, "lineage-tools.json", e.Tool)
+		if err == nil && needsLineage {
+			_, err = createMarker(lineage)
+		}
 		return object{}, err
 	}
 	info, err := os.Lstat(pending)
 	if errors.Is(err, os.ErrNotExist) {
 		return object{}, nil
 	}
-	if err != nil || !info.Mode().IsRegular() {
+	if err != nil || !info.Mode().IsRegular() || info.Size() != 0 {
 		return nil, errors.New("invalid review marker")
+	}
+	// Read the category before claiming the turn. A later Stop may remove both markers.
+	category, err := os.Lstat(lineage)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, err
+	}
+	if category != nil && (!category.Mode().IsRegular() || category.Size() != 0) {
+		return nil, errors.New("invalid lineage marker")
 	}
 	// Only the winning Stop invocation may block, even with concurrent callbacks.
 	if created, err := createMarker(reviewed); err != nil || !created {
 		return object{}, err
 	}
 	removeMarker(pending)
+	removeMarker(lineage)
 	reason := "本轮使用过或尝试调用过 " + name + " 的非查询工具。结束前请按 " + name + "-business-knowledge 技能检查本轮" +
 		"是否出现值得长期复用且难以简单还原的业务逻辑，优先关注指标口径、业务条件、计算规则及例外。" +
 		"按技能记录来源，推断及尚未确认的内容标记为待确认。" +
 		"简单资源信息、可直接查询或简单推导的事实、一次性参数、秘密和原始数据不自动入库。" +
-		"有符合条件的信息才按该技能查重并维护，没有则直接完成原答复。" +
-		"此提示不授予新权限，也不代表方案已获认可。遵守当前任务范围、权限及多操作方案确认要求，" +
-		"未明确要求线上时不连接线上，结果未知按原操作核对，不重放。"
+		"仅对符合条件的新信息查重并按授权维护，已复核的内容无需重复处理。"
+	if category != nil {
+		reason += "同时按 " + name + "-lineage 技能，先根据本轮证据判断是否实际改变字段来源、加工规则、条件依赖或版本绑定。" +
+			"区分草稿与发布，查询、失败、仅受理或结果未知都不能证明变更生效。无相关变化则跳过。" +
+			"核对上下游影响、登记缺口和失效关系，不按同名推断。未明确委托维护血缘时只报告已知缺口或待核对项，不预览、不写入。" +
+			"已委托时核对完成情况，按原范围预览、确认后提交，已完成的批次不重复提交。"
+	}
+	reason += "此提示不授予新权限，也不代表方案已获认可。遵守当前任务范围、权限及多操作方案确认要求，" +
+		"未明确要求线上时不连接线上，结果未知按原操作核对，不重放。没有待处理事项则直接完成原答复。"
 	return object{"decision": "block", "reason": reason}, nil
 }
 
@@ -105,7 +136,7 @@ func removeMarker(path string) {
 	}
 }
 
-func cleanExpired(dir string) error {
+func cleanExpired(dir string, now time.Time) error {
 	info, err := os.Lstat(dir)
 	if err != nil {
 		return err
@@ -113,11 +144,17 @@ func cleanExpired(dir string) error {
 	if !info.IsDir() {
 		return errors.New("invalid review directory")
 	}
-	entries, err := os.ReadDir(dir)
-	if err != nil {
+	// Separate hook processes share one hourly sweep, including concurrent callbacks.
+	stamp := filepath.Join(dir, ".sweep-"+now.UTC().Format("2006010215"))
+	if created, err := createMarker(stamp); err != nil || !created {
 		return err
 	}
-	before := time.Now().Add(-24 * time.Hour)
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		removeMarker(stamp)
+		return err
+	}
+	before := now.Add(-24 * time.Hour)
 	for _, entry := range entries {
 		if !markerName.MatchString(entry.Name()) {
 			continue
