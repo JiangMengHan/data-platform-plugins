@@ -36,7 +36,7 @@
 {"connectionId":"<connectionId>","attemptId":"<新生成并保存的32位小写十六进制编号>","expectedRuntimeGeneration":2,"primaryRevision":3,"namespace":{"catalog":"internal","database":"analytics"},"sql":"CREATE TABLE `analytics`.`events` (`id` BIGINT NOT NULL) DUPLICATE KEY (`id`) DISTRIBUTED BY HASH (`id`) BUCKETS AUTO","confirmed":true}
 ```
 
-收到 `effect=not_applied` 时，按 `code` 和 `message` 直接说明失败原因。例如账号权限不足应核对数据库授权。已确认失败的命令无需待核对，不自动重发。原响应丢失或 `effect=unknown` 时才按原编号核对。失败或拒绝的审计回执可能附带脱敏原因。Doris 通用错误码不能单独证明语句未生效。
+收到 `effect=not_applied` 时，按 `code` 和 `message` 直接说明失败原因。例如账号权限不足应核对数据库授权。已确认未生效的命令不自动重发。原响应丢失或 `effect=unknown` 时才按原编号核对。失败或拒绝的审计回执可能附带脱敏原因。Doris 通用错误码不能单独证明语句未生效。
 
 SQL 每次一条；不能只凭首词判断安全。服务端审查实际执行文本及目标并核对授权；多语句、无法识别的目标、变动的 SQL 模式、`DROP`/`DELETE`/`TRUNCATE`、含删除子句和未能审查的 JDBC 透传会被拒绝。写入时引用的来源目前需要能核验为连接范围内的基础表，外部表函数及无法验证的视图来源会被拒绝。完整 SQL 入口按已验证语法开放，遇拒绝时报告服务限制；不要伪装删除或改用其他路径。
 
@@ -62,10 +62,12 @@ SHOW CREATE TABLE `analytics`.`orders`;
 
 ## 异步回执核对
 
+新版服务为 Doris SQL、Routine Load 管理和 Doris 定时 Job 写命令按本人和请求编号保留发送记录。`attemptId` 在这些命令间不能复用，改 SQL、目标或动作也必须为获批的新操作生成新编号。响应丢失时按原连接、原动作和原编号查证。旧记录、缺少预留证据或查不到回执均不能授权重放。
+
 1. 改表前核对原结构、依赖和目标库。预先保存每条命令自己的 `attemptId`。普通加列、单独 ADD INDEX、CREATE INDEX 或 BUILD INDEX 仅支持内部基础表。修改列定义等其他未支持形态仍会提前拒绝。
 2. `phase=succeeded` 表示同步命令已有完成回执。`phase=accepted` 表示已受理，可能是轻量变更，也可能还在排队。`SUBMIT_*` 的审计成功只确认提交动作。`verification.completion=unverified` 时分别核对结构和作业，不能称已完成。
 3. 在同一连接、代次和库下，通过 `doris_sql_query` 逐条查询 `verification.queries` 的建议语句。加列需检查 `DESCRIBE` 的名称、类型及可空性。索引需检查 `SHOW INDEX` 和构建状态。没有能与原请求唯一关联的 Job ID 时，分别报告“已受理”“已观察到目标结构或尚不可见”“作业归属未确认”。不得自动重发，也不要自动推进依赖完成状态的后续步骤。
-4. 使用 `doris_operation_get({"operationId":"..."})` 读取原操作记录；`doris_operation_inspect` 可凭已有持久回执修复待确认审计，绝不重发 SQL。响应丢失时用 `doris_sql_attempt_get` 按原连接和 `attemptId` 查询本人审计；记录缺失或匹配不唯一保持未知，编号不是幂等键。可通过 `doris_sql_query` 查询 `SHOW ALTER TABLE COLUMN FROM \`库\``、`SHOW ALTER TABLE ROLLUP FROM \`库\`` 或 `SHOW BUILD INDEX FROM \`库\`` 观察同库作业，但不能把最新作业、表已存在或定义相同推断为这次操作的最终证据。无论超时、断连、客户端退出或服务重启，禁止自动重发未知命令。涉及的同一对象可能保持防重，等待可核对的证据。用户若需要删除或清空，应由本人在管理页面核对目标后操作。
+4. 使用 `doris_operation_get({"operationId":"..."})` 读取原操作记录。`phase=failed` 时一并检查 `effect`，`unknown` 说明无法确定数据库实际影响。响应丢失时用 `doris_sql_attempt_get` 按原连接和 `attemptId` 查询本人审计；记录缺失或匹配不唯一时说明证据缺口，不按编号重试。可通过 `doris_sql_query` 查询 `SHOW ALTER TABLE COLUMN FROM \`库\``、`SHOW ALTER TABLE ROLLUP FROM \`库\`` 或 `SHOW BUILD INDEX FROM \`库\`` 观察同库作业，但不能把最新作业、表已存在或定义相同推断为这次操作的最终证据。无论超时、断连、客户端退出或服务重启，禁止自动重发未知命令。后续操作先查当前对象及其活动作业，确认仍符合已批准的范围。用户若需要删除或清空，应由本人在管理页面核对目标后操作。
 
 ## 仅修改注释
 

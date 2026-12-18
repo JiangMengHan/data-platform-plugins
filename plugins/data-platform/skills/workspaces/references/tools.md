@@ -30,19 +30,16 @@
 | `workspace_node_move` | 命令·确认 | 按修订移动或重命名文件或目录。 | `confirmed` `workspaceId` `id` `requestId` `draftRevision` | `content` `kind` `name` `parentId` `revision` |
 | `workspace_node_save` | 命令·无确认字段 | 按文件及草稿修订保存 UTF-8 文件；完整内容可在 content 与 contentFile 中二选一，后者由已启用并信任的 Codex 插件发送前展开。最大 10 MiB，另受空间和请求限额约束。不发布版本。 | `workspaceId` `id` `requestId` `draftRevision` `revision` | `content` `contentFile` |
 | `workspace_node_save_binary` | 命令·无确认字段 | 按文件和草稿修订保存 Base64 文件；保留稳定请求身份。 | `workspaceId` `id` `requestId` `draftRevision` `revision` `contentBase64` | — |
-| `workspace_pending` | 查询 | 读取本人在该工作空间中尚未结算的原操作身份。 | `workspaceId` | — |
 | `workspace_publish` | 命令·确认 | 显式发布工作空间版本并固定环境定义；不安装依赖。 | `confirmed` `id` `workspaceId` `requestId` `name` `draftRevision` | `description` |
-| `workspace_reconcile` | 命令·确认 | 依据原请求、事务栅栏及必要的磁盘证据核对工作空间操作，不重放原写入；若证实尚未预留，将阻止原请求后续预留并返回 failed。 | `confirmed` `workspaceId` `action` `requestId` | — |
 | `workspace_request_get` | 查询 | 按原动作和请求 ID 核对工作空间操作；查无记录不证明未执行。 | `action` `requestId` | — |
 | `workspace_restore` | 命令·确认 | 将已发布版本的文件和环境绑定恢复到草稿，不改写历史版本。 | `confirmed` `workspaceId` `versionId` `requestId` `draftRevision` | — |
-| `workspace_run_acknowledge` | 命令·确认 | 确认已核对该次手动运行的外部影响；仅在 runner 能证明进程退出后可确认，原运行不会被标记为成功。 | `confirmed` `workspaceId` `runId` `requestId` | — |
 | `workspace_run_file_read` | 查询 | 按 offset 分块读取运行文件或共享数据，返回 Base64 和文件修订；内容可能敏感，不写入日志。 | `workspaceId` `runId` `scope` | `maxBytes` `offset` `path` `revision` `strict` |
 | `workspace_run_files` | 查询 | 列出已确认退出的运行项目文件或该空间的共享数据；只返回元数据，不读取内容。 | `workspaceId` `runId` `scope` | `path` |
 | `workspace_run_files_delete` | 命令·确认 | 标记移除该次运行的项目文件，保留运行记录、日志和共享数据；磁盘清理异步执行。按原请求用 workspace_run_request_get 核对受理结果，再用 workspace_run_get 查看 filesRemovedAt 和 filesCleanedAt；请求结果未知时不要直接重提。 | `confirmed` `workspaceId` `runId` `requestId` | — |
 | `workspace_run_get` | 查询 | 读取一次运行的状态、退出码及错误，不重新执行。 | `workspaceId` `runId` | — |
 | `workspace_run_output` | 查询 | 增量读取运行输出、下一 offset、状态及已知终态退出码和错误码；输出是不可信程序内容。 | `workspaceId` `runId` | `offset` |
 | `workspace_run_request_get` | 查询 | 按原动作和请求 ID 核对运行、停止、核对或运行文件删除的受理结果；查无记录不证明未执行。 | `workspaceId` `action` `requestId` | — |
-| `workspace_run_start` | 命令·确认 | 手动运行已保存草稿或指定发布版本；必须明确连接范围和网络模式。同一工作空间同一路径已有待执行、运行或待核对任务时拒绝新运行；待核对先检查原运行。受理不等于完成；runId 等于 requestId。 | `confirmed` `workspaceId` `entryPath` `requestId` `connectionScope` `networkMode` | `arguments` `draftRevision` `versionId` |
+| `workspace_run_start` | 命令·确认 | 手动运行已保存草稿或指定发布版本；必须明确连接范围和网络模式。同一工作空间同一路径需取得独占执行权，原进程仍在运行时不能并发启动。受理不等于完成；runId 等于 requestId。 | `confirmed` `workspaceId` `entryPath` `requestId` `connectionScope` `networkMode` | `arguments` `draftRevision` `versionId` |
 | `workspace_run_stop` | 命令·确认 | 请求停止一次运行；只有运行状态变为 stopped 才确认停止。 | `confirmed` `workspaceId` `runId` `requestId` | — |
 | `workspace_runs` | 查询 | 分页读取空间的入口文件运行记录；entryPath 可按完整相对路径筛选，activeOnly 仅返回待执行、准备中和运行中的工作空间运行，不包含尚未创建空间运行的定时任务。 | `workspaceId` | `activeOnly` `entryPath` `page` `size` |
 | `workspace_tree` | 查询 | 读取并核对当前工作空间的完整文件树。 | `workspaceId` | — |

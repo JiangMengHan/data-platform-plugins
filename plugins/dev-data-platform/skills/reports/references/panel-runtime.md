@@ -4,7 +4,7 @@
 
 - `panel.query(apiId, params)` 返回已声明查询绑定的 FINAL；`panel.queryText(apiId, paramsJSON)` 返回原始 JSON 文本。表格查询通常有 `rows`，`FIXED_DATA` 保留自己的 JSON 形状。
 - `panel.parseJSON(text)` 和 `panel.stringifyJSON(value)` 保留 JSON 数值原文；数值作为无损对象使用，字符串保持字符串。大整数、精确小数或嵌套数值应使用精确 JSON 文本，不能先经过 JS `Number`；图表只按需转成近似浮点数。
-- `panel.execute(apiId, paramsOrItems)` 返回解析后的结果；`panel.executeText(apiId, paramsOrItemsJSON)` 返回结果 JSON 文本。对象是单条参数，顶层数组是批次。执行前宿主会显示接口名称、实际操作类型和批次数并要求人确认；只查看预览时不要发起这些调用。`preview` 选择面板版本，即使在预览中，确认后仍会实际写库。用户取消产生 `panel_cancelled`。未知结果由宿主持续通知并锁定，面板不能自动重试。
+- `panel.execute(apiId, paramsOrItems)` 返回解析后的结果；`panel.executeText(apiId, paramsOrItemsJSON)` 返回结果 JSON 文本。对象是单条参数，顶层数组是批次。执行前宿主会显示接口名称、实际操作类型和批次数并要求人确认；只查看预览时不要发起这些调用。`preview` 选择面板版本，即使在预览中，确认后仍会实际写库。用户取消产生 `panel_cancelled`。提交中宿主按接口防止并发写入。响应丢失时按原尝试查询一次回执。若仅恢复了成功证据，返回 `recovered:true` 且影响行数为 null。仍无法证明写入效果时，面板应明确提示操作失败及可能已生效，不能自动重试。
 - `panel.canWrite`、`panel.meta()` 提供当前面板的安全元信息；`panel.message` 提供 iframe 内的普通提示。可用 `<dp-chart :option="option" height="320px"></dp-chart>`，或使用 `window.echarts` / `panel.echarts` 自行管理图表。
 - `await panel.exportExcel({name, columns, rows, summary})` 将面板已有数据交给浏览器宿主生成并下载 `.xlsx`；`name` 可省略，`columns` 为 `[{property:'字段键',name:'表头'}]`（`name` 可省略），`rows` 为按字段键取值的对象数组，`summary` 可省略或使用 `{label,values}`。可直接使用查询结果的 `columns`、`rows` 和 `summary`，也可提供符合此结构的派生数据；不要传接口 ID 或重新查询。数据不发往后端，面板导出不会产生服务端导出审计。函数成功表示已发起下载，不代表用户已保存。
 
@@ -15,7 +15,7 @@
 ```html
 <div id="app">
   <el-button :loading="loading" @click="load">刷新</el-button>
-  <el-button type="primary" :disabled="!canWrite" @click="add">新增</el-button>
+  <el-button type="primary" :disabled="!canWrite || writing" :loading="writing" @click="add">新增</el-button>
   <el-table :data="rows">
     <el-table-column prop="day" label="日期"></el-table-column>
     <el-table-column prop="amount" label="金额"></el-table-column>
@@ -26,7 +26,7 @@
 </div>
 <script>
 panel.mount('#app', {
-  data() { return { rows: [], chart: {}, canWrite: panel.canWrite, loading: false, loadFailed: false, exporting: false } },
+  data() { return { rows: [], chart: {}, canWrite: panel.canWrite, writing: false, loading: false, loadFailed: false, exporting: false } },
   mounted() { this.load() },
   methods: {
     async load() {
@@ -50,14 +50,23 @@ panel.mount('#app', {
       finally { this.exporting = false }
     },
     async add() {
-      try { await panel.execute('22222222222222222222222222222222', { name: '示例' }) }
-      catch (error) {
-        if (error.code === 'panel_cancelled' || error.effect === 'unknown') return
-        if (error.effect === 'applied') panel.message.warning('操作已完成，请核对后刷新')
-        else panel.message.error('操作失败')
-        return
-      }
-      panel.message.success('新增成功')
+      if (!this.canWrite || this.writing) return
+      this.writing = true
+      try {
+        await panel.execute('22222222222222222222222222222222', { name: '示例' })
+        panel.message.success('新增成功')
+      } catch (error) {
+        if (error.code === 'panel_cancelled') return
+        if (error.effect === 'unknown') {
+          panel.message.error('请求失败，写入可能已生效，请先检查数据，勿重复提交')
+          return
+        }
+        if (error.effect !== 'applied') {
+          panel.message.error('新增失败')
+          return
+        }
+        panel.message.warning('写入已完成，响应不完整')
+      } finally { this.writing = false }
       await this.load()
     }
   }
@@ -65,4 +74,4 @@ panel.mount('#app', {
 </script>
 ```
 
-弹层限制在 iframe 内；关闭面板会取消可取消的查询，不能撤回已提交写入。若浏览器禁止 IndexedDB，宿主会阻止面板写入以保留跨标签页待核对状态。严格的宿主 CSP 可能阻止模板编译，`srcdoc` 无法放宽继承策略；运行与视觉交互以实际部署和用户验收为准。
+弹层限制在 iframe 内；关闭面板会取消可取消的查询，不能撤回已提交写入。提交期间防止重复点击。响应丢失时按原面板、版本、接口与尝试号查原回执，关闭弹层或刷新页面都不重发。严格的宿主 CSP 可能阻止模板编译，`srcdoc` 无法放宽继承策略；运行与视觉交互以实际部署和用户验收为准。

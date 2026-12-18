@@ -51,7 +51,7 @@ description: 核对 Doris 表结构、模型、分区、分桶和 JDBC Catalog�
    - [完整 SQL 示例与版本差异](references/examples-and-versions.md)
    - [工具、确认与结果恢复](references/sql-workflow.md)
 4. 向用户展示**完整、未经截断的 SQL**、连接及 Catalog/库、关键业务假设和影响。仅当插件支持且用户确认由插件执行最终版本时，生成并保存新的 32 位小写十六进制 `attemptId`，用 `doris_sql_execute` 提交完全相同的文本、该编号和 `confirmed:true`。有密码时只展示受保护的占位文本并按 JDBC 参考申请单次 `inputRef`，不要让用户在聊天提供密码。变更 SQL、目标、主设置、连接代次或上下文须重新确认并重新申请敏感输入。
-5. 结果为 `succeeded` 表示该同步命令获确认；历史记录中的 `accepted` 仅表示提交已受理。保留 `operationId`，用 `doris_operation_get` 核对原操作；丢失响应时用 `doris_sql_attempt_get` 传原连接和 `attemptId` 获取本人审计证据。无记录或证据不明确仍为未知。编号不是幂等键，不要自动重发，也不能仅凭目标对象存在推断本次操作成功。
+5. 结果为 `succeeded` 表示该同步命令获确认；`accepted` 仅表示提交已受理，异步进展按[原作业核实](references/sql-workflow.md#异步回执核对)。保留 `operationId`，用 `doris_operation_get` 核对原操作；丢失响应时用 `doris_sql_attempt_get` 传原连接和 `attemptId` 获取本人审计证据。无记录或证据不明确仍为未知。编号不提供自动重放许可，不要自动重发，也不能仅凭目标对象存在推断本次操作成功。
 
 ## 能力边界
 

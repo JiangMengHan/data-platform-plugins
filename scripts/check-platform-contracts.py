@@ -48,8 +48,8 @@ SPECIAL = {
     "portal_access_preview": "预览·签发一次性令牌",
     "connection_test": "测试并记录观测", "connection_test_draft": "测试·换密时消费引用",
     "sensitive_input_begin": "建立输入引用", "workspace_variable_input_begin": "建立变量引用",
-    "sql_console_query_start": "启动远程查询", "native_read_lease_reconcile": "可回收租约",
-    "doris_operation_inspect": "可修复审计", "host_test_draft": "测试·消费引用", "kafka_cluster_test": "测试集群",
+    "sql_console_query_start": "启动远程查询",
+    "host_test_draft": "测试·消费引用", "kafka_cluster_test": "测试集群",
 }
 
 

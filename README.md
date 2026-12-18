@@ -48,6 +48,10 @@ codex plugin add dev-data-platform@data-platform-private
 
 [数据开发规范](plugins/data-platform/skills/development-standards/SKILL.md)涵盖新建、存量改造、历史回填、上线和验收。这些指引约束插件的操作流程，平台仍按本人身份、实际工具和服务端规则执行。安装插件不授予线上访问、业务写入或长期知识维护权限。
 
+## 失败处理
+
+排查定时导入时按[定位、对账和补数](plugins/data-platform/skills/recovery/references/import-failures.md)读取原运行、已提交批次和目标数据。运行失败不代表已写入数据回滚。数据已齐则结束，缺失时先列出方案，获批后只补仍然缺失的记录。下一轮调度不重跑历史窗口。插件在用户调用时排查，不承诺无人值守补数。
+
 ## 定时任务开发
 
 新任务按[定时任务选型](plugins/data-platform/skills/development-standards/SKILL.md#定时任务选型)选择。普通同步优先定时导入，同库搬数和汇总优先 SQL 接口执行，复杂业务或外部系统交互再评估脚本。建表或配置导入前按[导入兼容性检查](plugins/data-platform/skills/scheduled-tasks/references/import-checks.md)逐个核对来源。任务结果与写入影响按[运行结论](plugins/data-platform/skills/scheduled-tasks/SKILL.md#先报告运行结论)分别说明。
@@ -64,7 +68,7 @@ codex plugin add dev-data-platform@data-platform-private
 
 [血缘复核名单](plugins/data-platform/hooks/lineage-tools.json)是命令名单的子集。接口和报表的创建、版本保存与发布，ETL、定时导入、定时写入、脚本及相关 Doris 对象的变更会在同一次提醒中加入[字段血缘复核](plugins/data-platform/skills/lineage/SKILL.md)。通用 SQL 工具也可能改变结构，因此先按本轮实际操作判断。只读 SQL、仅改说明或未生效的操作不据此登记血缘。单独提交血缘、维护知识、管理权限、清理缓存或触发既有任务只复核业务知识。混合操作保留血缘提醒。
 
-钩子只依据工具名标记待复核类别，不解析 SQL 或结果，不访问平台。每个环境每轮最多提醒一次。未明确委托维护血缘时只报告有依据的缺口或待核对项，不发起变更预览或提交。仍须按原授权、确认和结果核对流程执行。标记目录每个 UTC 小时最多扫描一次，清理超过 24 小时的空标记。
+钩子只依据工具名标记待复核类别，不解析 SQL 或结果，不访问平台。每个环境每轮最多提醒一次。未明确委托维护血缘时只报告有依据的缺口或证据不足的项目，不发起变更预览或提交。仍须按原授权、确认和结果核对流程执行。标记目录每个 UTC 小时最多扫描一次，清理超过 24 小时的空标记。
 
 ### 本地文件展开
 

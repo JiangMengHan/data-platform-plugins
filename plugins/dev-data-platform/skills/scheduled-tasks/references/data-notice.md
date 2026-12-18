@@ -23,7 +23,7 @@
 ```
 
 4. 确认后移除试算时刻，用 `scheduled_task_notice_create`，另传 `requestId` 和 `confirmed:true`。默认停用，按授权用 `scheduled_task_set_enabled` 启用。`scheduled_task_get` 的 `notice` 是任务定义。更新先核对当前任务修订，用 `scheduled_task_notice_update_safe` 加 `id` 和 `revision` 全量替换。已启用任务更新后会按新配置执行，省略失败渠道会清空该项。空 Cron 表示仅手动，手动按受理时刻解析已保存的参数来源。
-5. 正式运行需确认外发影响，`scheduled_task_notice_run_now` 传任务 `id`、`revision`、新 `requestId` 和 `confirmed:true`。命令响应未知先用 `scheduled_task_request_get` 按原动作和请求核对。`scheduled_task_run_get` 中查询成功且没有投递表示未触发，有投递时按 `deliveries` 的编号查询实际状态。执行失败无法判断业务是否异常，失败提醒独立投递。渠道响应未知不得直接重发。一次运行每个渠道最多一条，不同运行独立判断。
+5. 正式运行需确认外发影响，`scheduled_task_notice_run_now` 传任务 `id`、`revision`、新 `requestId` 和 `confirmed:true`。命令响应未知先用 `scheduled_task_request_get` 按原动作和请求核对。`scheduled_task_run_get` 中查询成功且没有投递表示未触发，有投递时按 `deliveries` 的编号查询实际状态。执行失败无法判断业务是否异常，失败提醒独立投递。渠道缺少接受回执时投递记为失败，消息可能已送达，不得直接重发。一次运行每个渠道最多一条，不同运行独立判断。
 
 ## 条件和模板
 

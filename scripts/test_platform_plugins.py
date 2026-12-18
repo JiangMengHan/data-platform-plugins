@@ -26,6 +26,15 @@ contracts = importlib.util.module_from_spec(contract_spec)
 contract_spec.loader.exec_module(contracts)
 
 
+RETIRED_RESOLUTION_TOOLS = {
+    "scheduled_task_api_acknowledge", "scheduled_task_import_acknowledge",
+    "scheduled_task_workspace_acknowledge", "scheduled_task_run_reconcile",
+    "workspace_pending", "workspace_run_acknowledge", "workspace_reconcile",
+    "data_etl_run_reconcile", "native_read_lease_reconcile",
+    "doris_stream_load_inspect", "doris_operation_inspect",
+}
+
+
 class ContractTests(unittest.TestCase):
     def test_prefix_routing_and_unknown_module(self):
         self.assertEqual(contracts.group("data_api_cache_clear"), "recovery")
@@ -119,7 +128,7 @@ class ContractTests(unittest.TestCase):
                 "apis/references/sql-paths.md": ["GROUP_CONCAT", "PROFILE", "QUALIFY"],
                 "apis/references/sql-functions.md": ["JSON_EXTRACT", "partition.retention_count"],
                 "doris-tables/references/allowlist.md": ["MODIFY COMMENT", "MODIFY COLUMN", "effect=not_applied"],
-                "recovery/references/commands.md": ["operation_log_get({id:operationId})", "doris_operation_inspect"],
+                "recovery/references/commands.md": ["operation_log_get({id:operationId})", "doris_operation_get({operationId})"],
                 "notifications/SKILL.md": ["audienceToken", "previewToken"],
                 "portal-access/SKILL.md": ["super_admin", "groupsTruncated", "portal_preview_conflict",
                                            "copyFromUserId", "changed=false", "operation_attempt_get"],
@@ -237,6 +246,44 @@ class PluginEnvironmentTest(unittest.TestCase):
                 self.assertEqual(set(opt_in), {"queryEnabled", "allowImportSource"})
                 self.assertIs(opt_in["queryEnabled"], True)
                 self.assertIs(opt_in["allowImportSource"], True)
+
+    def test_failure_diagnosis_does_not_offer_manual_resolution(self):
+        for plugin in sync.ENVIRONMENTS:
+            with self.subTest(plugin=plugin):
+                files = sync.generated_files(plugin)
+                text = "\n".join(value.decode() for key, value in files.items()
+                                 if key.endswith((".md", ".json")))
+                self.assertFalse(set(re.findall(r"\b[a-z][a-z0-9_]+\b", text)) & RETIRED_RESOLUTION_TOOLS)
+                self.assertNotIn("待核对", text)
+                self.assertNotIn("needs_verification", text)
+                commands = set(json.loads(files["hooks/command-tools.json"]))
+                for read in ("doris_operation_get", "doris_stream_load_get", "native_read_leases_page",
+                             "scheduled_task_run_get", "scheduled_task_import_evidence", "data_etl_run_batches"):
+                    self.assertIn("| `" + read + "` | 查询 |", text)
+                    self.assertNotIn(read, commands)
+                for action in ("data_etl_run_replay", "notification_delivery_resend",
+                               "scheduled_task_restore", "scheduled_task_run_now"):
+                    self.assertIn(action, commands)
+                for entry in ("recovery", "scheduled-tasks", "overview", "task-planning"):
+                    self.assertIn("references/import-failures.md", files[f"skills/{entry}/SKILL.md"].decode())
+                guide = files["skills/recovery/references/import-failures.md"].decode()
+                table = files["skills/scheduled-tasks/references/tools.md"].decode()
+                evidence, = (row for row in table.splitlines() if row.startswith("| `scheduled_task_import_evidence`"))
+                for field in ("windowStart", "windowEnd", "transactionId", "operationId",
+                              "sourceConnectionId", "sourceRuntimeGeneration"):
+                    self.assertIn(field, evidence)
+                for field in ("scheduled_task_import_evidence", "scheduled_task_api_steps",
+                              "operation_log_list", "data_api_call_list", "sourceDatabase",
+                              "sourceConnectionId", "sourceRuntimeGeneration", "windowStart", "windowEnd",
+                              "transactionId", "operationId", "writeEffect=unconfirmed",
+                              "doris_stream_connect_failed", "data_import_visibility_pending",
+                              "connection.doris_stream.transport", "connection.doris_stream.settlement"):
+                    self.assertIn(field, guide)
+                # Complete, partial and indeterminate data require independent decisions.
+                self.assertIn("数据已齐，无需补数", guide)
+                self.assertIn("证据不足或重复风险无法排除", guide)
+                self.assertLess(guide.index("获得用户对本次方案的明确授权"), guide.index("只补仍缺失"))
+                self.assertIn("补后剩余", guide)
 
     def test_scheduled_task_selection_routes_to_matching_commands(self):
         routes = {
@@ -513,6 +560,16 @@ class KnowledgeReviewHookTest(unittest.TestCase):
                 "workspace_node_save_binary",
             ):
                 self.assertIsNone(re.match(group["matcher"], prefix + tool))
+
+    def test_retired_tools_and_receipt_reads_leave_no_hook_state(self):
+        reads = {"scheduled_task_import_evidence", "data_etl_run_batches", "doris_operation_get"}
+        for plugin in sync.ENVIRONMENTS:
+            for event in ("PreToolUse", "PostToolUse"):
+                for tool in sorted(RETIRED_RESOLUTION_TOOLS | reads):
+                    with self.subTest(plugin=plugin, event=event, tool=tool):
+                        self.assertEqual(self.invoke(plugin, self.event(plugin, tool, kind=event)), {})
+            self.assertEqual(self.invoke(plugin, self.stop()), {})
+            self.assertFalse((self.data / "knowledge-review").exists())
 
     def test_query_and_unknown_tools_do_not_schedule_a_review(self):
         plugin = "dev-data-platform"

@@ -17,5 +17,4 @@
 | `doris_stream_load_cleanup` | 命令·确认 | 确认清理本人未发送或已终结操作的暂存文件，保留操作和幂等记录；不能取消已发送的导入。 | `confirmed` `operationId` | — |
 | `doris_stream_load_commit` | 命令·确认 | 确认后至多发送一次封存内容；结果未知只核对原操作，不重发。 | `confirmed` `operationId` | — |
 | `doris_stream_load_get` | 查询 | 按本人操作 ID 或幂等键查看原导入状态，不返回文件内容。 | — | `idempotencyKey` `operationId` |
-| `doris_stream_load_inspect` | 命令·无确认字段 | 按原连接和 label 核对事务状态；UNKNOWN 或记录缺失不表示未执行。 | `operationId` | — |
 | `doris_stream_load_seal` | 命令·无确认字段 | 计算并核对总长度和摘要并封存；不触发 Doris 导入。 | `operationId` | — |

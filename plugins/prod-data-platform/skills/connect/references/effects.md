@@ -9,7 +9,7 @@
 | 填写秘密 | `sensitive_input_begin`、`workspace_variable_input_begin` 建立受保护的引用。 | 看到引用、通过测试、获得登录态均不能证明保存、执行或业务授权。 |
 | [客户端报表授权](../../portal-access/SKILL.md) | 查现状用 `portal_access_get`。拟变更时用 `portal_access_preview` 生成一次性令牌，确认后调用对应命令。 | 预览不改变权限。修改权限组会影响关联用户，撤销一个来源后需核对剩余来源。 |
 | 分析 SQL | `EXPLAIN_ONLY` 用于计划。`data_api_saved_sql_analysis`、`data_api_sql_analysis`、`data_api_workbench_analysis` 的 `PROFILE` 都需明确授权和 `confirmExecution:true`。 | PROFILE 会真正查询，`sql_console_query_start` 会启动远端读取。只查已有 Doris Profile 用 `doris_query_profile`。 |
-| 查看和恢复 | 只读先用 `doris_operation_get`、`operation_log_get`、`native_read_leases_page`。 | `doris_operation_inspect` 可能修复审计，`native_read_lease_reconcile` 可能回收占用，不能用来满足仅查看的要求。 |
+| 查看和恢复 | 只读先用 `doris_operation_get`、`operation_log_get`、`native_read_leases_page`。 | 提交受理不保证作业完成。查看租约不终止外部查询，运行失败也不代表原读取已经停止。 |
 | 变更草稿或写入 | 先按方案核对对象、修订、预期差异与影响，按实际签名填写。 | 工具表标为“命令·无确认字段”的知识创建与修改、工作空间节点写入、Stream Load 部分步骤都需要对应授权。Kafka 建 Topic 和发消息要求 `confirmed:true`，发送会触发真实下游。 |
 | 预览、导出和发送 | 报表面板写绑定、下载凭证、渠道测试、公告发送、重发分别确认。 | `report_panel_execute` 即便 `preview:true` 也可能真实写入。`report_export` 登记意图。`data_export_link` 返回持有即可下载的链接。 |
 
@@ -22,5 +22,5 @@
 ## 开始前保存什么
 
 - 工具契约包含 `revision`、`expectedRuntimeGeneration`、`expectedVersionId`、`primaryRevision` 或预览令牌时，从本次读取中取得并核对，不能互相替代。无修订保护的更新先重读目标，说明并发风险，写后再核对。
-- 使用领域要求的 `requestId` 或 `attemptId`。支持可选 `attemptId` 的命令也提前生成并保存，按[原操作核对表](../../recovery/references/commands.md)选择入口。受理、运行、提交、可见和外部接收分别记录。无唯一证据保留未知，不自动重放。
+- 使用领域要求的 `requestId` 或 `attemptId`。支持可选 `attemptId` 的命令也提前生成并保存，按[原操作核对表](../../recovery/references/commands.md)选择入口。受理、运行、提交、可见和外部接收分别记录。无唯一证据时说明未证实的影响，不自动重放。
 - 管理端登录和会话、服务主体管理、Doris 页面专用动作与预留取消并非本插件开放的通用工具。不要从管理端菜单推导 MCP 操作。反过来，工具存在也不证明外部引擎版本、配置、表权限、Worker 或存储已就绪。

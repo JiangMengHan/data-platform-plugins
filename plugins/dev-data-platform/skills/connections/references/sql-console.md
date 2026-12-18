@@ -12,11 +12,11 @@ SQL Server 还支持 `kind:schemas`，提供 `database`、`page` 分页读取包
 
 用原 `connectionId`、`attemptId` 调用 `sql_console_query_get`，分开报告以下三项。丢响应、查无记录或结果不可取时都不自动重提。
 
-- **执行结果**看 `phase`。成功时 `rowCount` 是返回行数，`truncated=true` 表示还有更多行。失败时读取 `errorCode` 和 `errorMessage`。`stop_unknown` 表示当时未能确认停止，后续有停止证据也不能改报成功或取消。
+- **执行结果**看 `phase`。成功时 `rowCount` 是返回行数，`truncated=true` 表示还有更多行。失败时读取 `errorCode` 和 `errorMessage`。`phase=failed` 且 `errorCode=query_stop_unknown` 表示查询失败，结束时未能证明远端停止。后续取得停止证据也不能改报成功或取消。
 - **服务端结果**看 `resultAvailable` 和 `resultState`。`available` 可读取，`pending` 尚未结束，`not_applicable` 无可交付结果。`expired` 已过保留期，`not_cached` 表示未保留，`unavailable` 表示暂不可取，例如进程重启。`resultExpiresAt` 是最晚保留时间，结果最多缓存 60 秒。成功但结果过期时保留成功、行数和截断事实，不报零行。
 - **停止证据**看 `stopEvidence`。`completion` 代表已确认完成读取，`lease` 和 `not_started` 分别表示原租约证明已停止或未开始执行。`pending`、`unconfirmed`、缺失证据都不能证明已停止。旧服务只在部分场景给出 `stopConfirmed:true`，按原阶段和实际证据说明。
 
-用户明确要求停止时，用 `sql_console_query_cancel` 传原连接、尝试号及 `confirmed:true`，再查原编号。受理取消、超时或会话消失都不证明已停。需要查看租约时按原连接 `id` 用 `native_read_leases_page` 逐页核对，优先用 `leaseIdText` 精确匹配字符串 ID，旧版保留 `leaseId` 的原始数字文本。未列出也不能直接推断已停。仅获准主动核对后才用 `native_read_lease_reconcile`，传原连接 `id`、字符串 `leaseId` 和最新 `revision`，该调用可能回收租约。证据不足保留未知。
+用户明确要求停止时，用 `sql_console_query_cancel` 传原连接、尝试号及 `confirmed:true`，再查原编号。受理取消、超时或会话消失都不证明已停。需要查看租约时按原连接 `id` 用 `native_read_leases_page` 逐页核对，优先用 `leaseIdText` 精确匹配字符串 ID，旧版保留 `leaseId` 的原始数字文本。未列出也不能直接推断已停。停止证据由后台观察，按原请求的 `stopEvidence` 和当前租约判断。
 
 ## 独立执行
 
@@ -26,7 +26,7 @@ SQL Server 还支持 `kind:schemas`，提供 `database`、`page` 分页读取包
 
 返回的 `resultText` 是精确 JSON 文本，`sets` 各自包含 `columns` 与 `rows`；多结果集独立显示，数字按精确文本处理。`affectedRowsAvailable:false` 表示驱动未提供可信影响行数；空结果集不等于影响行数为零。结果受行数、字段、字节与时间预算约束；超限或断连后的执行结果可能未知，不能视为未执行。
 
-**先看本次回执的 `effect`。** `isError:true` 且 `effect=not_applied` 表示已确认本次操作未生效。直接向用户说明具体失败原因和修正办法，保留操作编号，不再发起待核对流程。例如 `database_access_denied` 应检查数据库账号对目标表的权限，`database_column_exists` 应核对字段，`database_sql_syntax` 应检查方言和语法。不要因此退出平台登录或自动重试。只读查询 `phase=failed` 时优先使用 `errorMessage` 及 `errorCode`。旧服务可能只返回错误码。
+**先看本次回执的 `effect`。** `isError:true` 且 `effect=not_applied` 表示已确认本次操作未生效。直接向用户说明具体失败原因和修正办法，保留操作编号。例如 `database_access_denied` 应检查数据库账号对目标表的权限，`database_column_exists` 应核对字段，`database_sql_syntax` 应检查方言和语法。不要因此退出平台登录或自动重试。只读查询 `phase=failed` 时优先使用 `errorMessage` 及 `errorCode`。旧服务可能只返回错误码。
 
 五类数据库均按已识别的数据库错误和执行阶段判断。Doris 对不同失败可能返回相同的通用错误。工作台会对可识别的单条加列语句在发送前检查当前账号的授权和已有字段，检查不完整时仍由数据库判断。不要从通用错误推断权限、成功或未执行。存储过程、多语句、已开始返回结果的操作或多步写入可能已经部分生效。
 

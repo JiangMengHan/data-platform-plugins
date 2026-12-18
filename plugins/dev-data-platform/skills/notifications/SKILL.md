@@ -23,8 +23,8 @@ description: 测试服：在数据开发平台管理企业微信 Webhook 与邮�
 - 新增 `WECOM` 时先调用 `sensitive_input_begin`：`action=notification_webhook_create`，`target` 为渠道名，`context.notification` 包含与后续 `input` 一致的 `name`、`description`、`enabled`、`messageType`（`TEXT` / `MARKDOWN_V2`）、`mentionAll` 和 `revision:0`。请本人打开返回的受保护网页填写企业微信机器人地址；就绪后调用 `notification_channel_create`，传相同非秘密 `input`、`inputRef` 和 `confirmed:true`。地址不得放入聊天或工具参数，平台加密保存并只返回脱敏摘要。`EMAIL_GROUP` 使用 1–50 个合法 `recipients`，不传 `inputRef`。
 - 优先使用 `notification_channel_patch` 修改部分字段：传 `id`、最新 `revision`、`patch` 和 `confirmed:true`，省略字段保持原值，Webhook 不可通过 patch 更换。`notification_channel_update` 是完整替换，必须传完整非秘密 `input`，缺省字段会使用零值；默认保留原 Webhook。需要更换时，先用 `action=notification_webhook_update`、`target=渠道 ID`、`context.notification`（包含新配置和当前 `revision`）建立受保护输入，并在完整更新时传 `inputRef`。页面与提交内容、目标、用户和连接必须一致。启停优先用 `notification_channel_set_enabled_checked`，传最新 `revision` 并明确传 `enabled:true/false`。
 
-- 删除前用 `notification_channel_get` 核对名称、ID、修订、启用状态和脱敏目标，说明投递影响和恢复后仍停用。`notification_channel_delete` 只接收 `id` 和 `confirmed:true`，不校验用户看过的修订。执行前重读，变化时暂停并重新确认。重读无法消除并发窗口，若用户要求严格限定某一修订，说明限制并暂停。服务端在事务内检查当前或待发布任务配置、活动或待核对运行、待发送或发送中投递等引用，若受阻不得自动改任务或取消投递。普通历史版本和终结投递不因此阻塞。
-- `notification_channel_test` 会真实发送固定测试消息，须先确认渠道、接收范围及实际投递意图；`requestId` 用于结果未知时核对，`status=SUCCEEDED` 只表示本次测试被渠道接受；测试允许停用渠道，正式投递还须核对渠道是否启用。SMTP 接受也不保证最终送达。
+- 删除前用 `notification_channel_get` 核对名称、ID、修订、启用状态和脱敏目标，说明投递影响和恢复后仍停用。`notification_channel_delete` 只接收 `id` 和 `confirmed:true`，不校验用户看过的修订。执行前重读，变化时暂停并重新确认。重读无法消除并发窗口，若用户要求严格限定某一修订，说明限制并暂停。服务端在事务内检查当前或待发布任务配置、活动运行、待发送或发送中投递等引用，若受阻不得自动改任务或取消投递。普通历史版本和终结投递不因此阻塞。
+- `notification_channel_test` 会真实发送固定测试消息，须先确认渠道、接收范围及实际投递意图；`requestId` 用于结果未知时核对，`status=SUCCEEDED` 只表示本次测试被渠道接受；发送失败先查原投递，不自动再发测试消息。测试允许停用渠道，正式投递还须核对渠道是否启用。SMTP 接受也不保证最终送达。
 
 ## 数据通知
 
@@ -34,10 +34,10 @@ description: 测试服：在数据开发平台管理企业微信 Webhook 与邮�
 
 数据导入、接口执行、工作空间脚本的创建和更新工具接受：
 
-- `notifyMode`：`NONE`（默认，不通知）、`SUCCESS`、`FAILURE`（包含 `needs_verification`）、`ALWAYS`。
+- `notifyMode`：`NONE`（默认，不通知）、`SUCCESS`、`FAILURE`、`ALWAYS`。
 - `notifyChannelIds`：显式选择的渠道 ID；模式非 `NONE` 时必填，渠道必须启用。
 
-通知配置随任务版本固定；后续编辑只影响新版本和之后受理的运行。主动取消不通知。除非用户明确要求，不要为任务添加通知或猜测渠道；先列出渠道并与用户确认目标。消息只包含任务名、运行 ID、触发方式、计划时刻、错误码和管理端链接，不包含 SQL、结果或凭据。
+通知配置随任务版本固定；后续编辑只影响新版本和之后受理的运行。主动取消不通知。除非用户明确要求，不要为任务添加通知或猜测渠道；先列出渠道并与用户确认目标。消息可包含任务及运行编号、触发方式、计划时刻、脱敏失败原因、错误码和管理端链接。失败原因可带失败步骤、后续跳过数及部分批次统计。消息不包含 SQL、结果原文或凭据。
 
 ## 系统公告
 
@@ -49,11 +49,11 @@ description: 测试服：在数据开发平台管理企业微信 Webhook 与邮�
 
 ## 投递记录与重发
 
-`notification_delivery_list` 可按 `status`、`channelType`、`eventType`、`sourceType`、`sourceId`、`from`、`to` 筛选；核对单条公告传 `sourceType=ANNOUNCEMENT` 和公告 ID 作为 `sourceId`。`notification_delivery_get` 读取安全正文。状态含义：`PENDING` 待发送、`SENDING` 发送中、`SUCCEEDED` 成功、`FAILED` 明确失败、`UNKNOWN` 结果待核对。列表不返回收件人地址明细。
+`notification_delivery_list` 可按 `status`、`channelType`、`eventType`、`sourceType`、`sourceId`、`from`、`to` 筛选；核对单条公告传 `sourceType=ANNOUNCEMENT` 和公告 ID 作为 `sourceId`。`notification_delivery_get` 读取安全正文。状态含义：`PENDING` 待发送、`SENDING` 发送中、`SUCCEEDED` 成功、`FAILED` 投递失败。未取得渠道接受回执时也记为失败，`notification_delivery_unknown` 提示可能已送达。运行和投递结果分别查看。列表不返回收件人地址明细。
 
-只有 `FAILED` 和 `UNKNOWN` 可以人工重发。先核对渠道侧记录，向用户说明可能产生重复消息。生成新的稳定 `requestId` 作为新投递 ID，将原投递 `id` 和新 `requestId` 一同传给 `notification_delivery_resend_preview`，核对原收件人数、当前人数及差异。邮件重发沿用原投递的收件人快照。企业微信使用预览确认的当前渠道地址，地址可能已与原发送时不同。
+仅在用户明确要求时为 `FAILED` 投递安排重发。先查原渠道侧记录。消息已送达时无需重发。预览若有 `mayHaveBeenDelivered=true`，必须明确说明可能重复送达，字段缺失也不能证明未送达。生成新的稳定 `requestId` 作为新投递 ID，将原投递 `id` 和新 `requestId` 一同传给 `notification_delivery_resend_preview`，核对原收件人数、当前人数及差异。邮件重发沿用原投递的收件人快照。企业微信使用预览确认的当前渠道地址，地址可能已与原发送时不同。
 
-明确授权后 `notification_delivery_resend` 须传相同 `id`、`requestId`、返回的 `previewToken` 和 `confirmed:true`。目标改变后重新预览并确认。新投递保留原记录。响应丢失时通过 `notification_delivery_get` 查新投递 ID 和 `resendOf`，不再次重发。
+向用户展示预览结果和重复风险，取得本次重发的明确授权后，`notification_delivery_resend` 须传相同 `id`、`requestId`、返回的 `previewToken` 和 `confirmed:true`。目标改变后重新预览并确认。新投递保留原记录。响应丢失时通过 `notification_delivery_get` 查新投递 ID 和 `resendOf`，不再次重发。
 
 ## 限制
 

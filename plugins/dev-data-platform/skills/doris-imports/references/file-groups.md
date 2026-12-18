@@ -24,7 +24,7 @@ python3 scripts/split_stream.py input.jsonl parts-json --format jsonl --max-byte
 | begin 响应丢失 | 按原 `idempotencyKey` 查 `doris_stream_load_get`，查不到也不能假定未执行。 |
 | append 响应丢失 | 先查同一 `operationId` 的 `confirmedBytes` 和阶段，确认原请求已结算、文件摘要一致、偏移与原计划吻合后才能继续未确认部分。每片最多 512 KiB 原始字节。偏移冲突时暂停。 |
 | 已封存 | 核对实际与预期摘要和字节数。按原授权确认提交，不重复创建或上传。 |
-| sending、unknown、committed | 保留原文件与回执，按原连接、操作和 label 走 `doris_stream_load_inspect`。不得重复提交，committed 仍需核实可见性。 |
-| 前几份已完成，后续失败 | 停止，逐份报告。已完成的文件不重发。先查失败部分实际影响，再按授权决定是否补偿。 |
+| 发送中、已提交或失败 | 保留原文件、摘要与回执。用 `doris_stream_load_get` 查原操作和 label。`effect=applied` 时按 `visibility` 区分可见或未证实，`effect=unknown` 也可能已有写入，不得重复提交。 |
+| 前几份已完成，后续失败 | 停止，逐份报告。已完成的文件不重发。先对账，数据已齐就结束。发现缺口先出补数方案，获批后只补仍缺失的记录。 |
 
 对账时分开统计输入记录、实际加载、错误过滤和条件过滤。目标唯一键合并可能使可见行数不同。只有证据充分的文件才可标记完成。

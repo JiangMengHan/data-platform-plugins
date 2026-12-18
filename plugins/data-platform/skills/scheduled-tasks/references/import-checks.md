@@ -109,7 +109,7 @@
 - 仅有部分证据时列出尚未验证的类型、精度或参数分支。目标不明、版本变化或写入语义未确定时先核实。不能以试跑代替验证，也不要求仅为验证而开启或发布接口。
 - 结构匹配时说明已检查的范围，实际值、写权限、批次提交及可见性仍以运行回执为准。保存前复核来源发布版本与目标连接代次。创建、启用、回填、改表及运行各按已批准范围执行。
 
-`data_import_target_check_failed` 查连接、表名和权限，`data_import_target_unsupported` 查模型和列类型。`data_import_sequence_unsupported` 查隐藏顺序列、无效映射或旧版服务限制。`data_import_sequence_schema` 查同名列、类型和精度，`data_import_sequence_value` 查空值、范围和已提交批次。按[定时任务](../SKILL.md)核对原运行，明确失败不要求人工解除阻塞。
+`data_import_target_check_failed` 查连接、表名和权限，`data_import_target_unsupported` 查模型和列类型。`data_import_sequence_unsupported` 查隐藏顺序列、无效映射或旧版服务限制。`data_import_sequence_schema` 查同名列、类型和精度，`data_import_sequence_value` 查空值、范围和已提交批次。遇到失败，按[排障与补数流程](../../recovery/references/import-failures.md)先查实际缺口，不直接重跑。
 
 ## 长文本、执行机取时和分库
 

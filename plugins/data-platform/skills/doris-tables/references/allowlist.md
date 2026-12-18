@@ -53,5 +53,5 @@
 - 对异步变更，`doris_sql_attempt_get` 的 `status=succeeded` 与 `phase=accepted` 同时出现表示提交已受理。调用 `doris_operation_get` 读取原操作，按[异步回执核对](sql-workflow.md)继续检查。
 
 - `invalid_input` 配合 `effect=not_applied` 才表示本次明确未生效。语法审查与异步变更限制可能发生在命令建档前，拿到 `operationId` 仍可能在 `doris_operation_get` 查不到领域命令。保留原响应，必要时用 `operation_log_get` 查操作日志。不能用“查不到”反推未执行。
-- 事先保存 `attemptId`。丢响应使用原连接及 `doris_sql_attempt_get`。历史 `accepted` 只说明受理。`doris_operation_inspect` 可能修复原审计，需要核对授权；不能把它当普通状态查询。Doris 的通用 1105 不能单靠编号判定权限、语法或未生效。
+- 事先保存 `attemptId`。丢响应使用原连接及 `doris_sql_attempt_get`。`accepted` 只说明受理。用 `doris_operation_get` 和原作业证据查询实际进展。Doris 的通用 1105 不能单靠编号判定权限、语法或未生效。
 - 核对注释时先看本次同步回执，再读取安全 DDL 或字段元数据核实文本。创建成功而后续读取失败应分别报告。看到目标已存在不证明是本次创建。

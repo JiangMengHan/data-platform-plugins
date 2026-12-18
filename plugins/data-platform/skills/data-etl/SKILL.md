@@ -31,17 +31,22 @@ description: 在数据开发平台将 Kafka 消息映射、过滤或拆分后写
 
 保存前与用户核对输入样本、各事件目标表、字段映射、Topic、消费起点、交付模式、批次及重复影响。`data_etl_task_create` 传 32 位小写十六进制随机 `requestId`、`config:{name,inputTopic,outputTopic,encoding:"UTF8",startPosition:"EARLIEST"|"LATEST",metadataMode:"PRESERVE"|"DROP",deliveryMode:"AT_LEAST_ONCE"|"KAFKA_TRANSACTIONAL",maxBatchMessages,batchWaitMs,transformConfig|transformConfigFile}` 和 `confirmed:true`；两个映射字段必须二选一。`maxBatchMessages` 为 1–5000，`batchWaitMs` 为 0–30000 毫秒，从收到首条消息起计时，0 表示不等待。`DROP` 会丢弃输入 Key 和 Header，只有用户明确选择时才使用。更新可用 `data_etl_task_patch` 传 `id`、最新 `revision`、新 `requestId`、`confirmed:true` 和仅包含待改字段的 `patch`；`patch.transformConfigFile` 与 `patch.transformConfig` 同样互斥。省略字段保留原值，显式零值照常保存。保存形成新配置版本，运行继续使用原版本。`data_etl_preview` 传已保存任务 `id`、`revision` 和用户授权的 `messages` 数组，每项显式提供 `value`（字符串或 null），可选 `topic`、`partition` 和字符串 `offset`；Bloblang 转换不接受 null 作为输入。预览不写输出 Topic、不推进正式位点。不要把直接向生产 Topic 发送样本当成预览。
 
-`data_etl_start_checked` 传任务 `id`、已核对的 `expectedRevision`、新 `requestId` 和 `confirmed:true`；`data_etl_stop_checked` 同样传任务 `id`，并用 `expectedRunId` 固定已核对的当前运行。配置或运行变化时重新读取核对。受理不等于已开始消费或已经停止，轮询优先用不含转换配置的 `data_etl_task_status`，并用 `data_etl_run_list` / `data_etl_run_get` 按运行事实及观察时间核对。需要查看位点或积压时，可用任务 `id` 作为 `kafka_group_list` 的 `keyword`，再用实际返回的消费组 `id` 调用 `kafka_group_get` 并结合输入 Topic 核对；不要按任务名称猜消费组名称，列表为空也不能证明任务已停止。应用新版本前先停止并确认旧执行结束；首次启动后不能更改输入 Topic 或首次消费位置。`AT_LEAST_ONCE` 在整批输出确认后提交输入位点，故障恢复可能重复；`KAFKA_TRANSACTIONAL` 在 Kafka 内以事务同成同败提交输出和位点，事务结果不明时保留待核对。异常消息、消费位点丢失、Topic 重建或旧执行者状态不明时不自动跳过或重置起点。正常成功批次不写 MySQL 批次账本，运行详情通过低频心跳和处理计数观察；MySQL 保存首次固定起点、确认干净退出时的各分区已提交位点快照和未知运行事实。干净停止后再次启动会先核对 Topic、专用消费组和各分区快照；位点缺失、变化或与快照不一致时拒绝自动续跑并保留核对入口。运行中重平衡先结束在途批次，再使用进程内最近确认的位点与 broker 核对，不因启动快照陈旧而否定已确认进度。Kafka 已提交位点是权威；首次固定起点后没有可消费消息而干净停止时，保存“无已提交位点 + 已固定起点”，再次确认仍无位点即可从固定起点继续。
+`data_etl_start_checked` 传任务 `id`、已核对的 `expectedRevision`、新 `requestId` 和 `confirmed:true`；`data_etl_stop_checked` 同样传任务 `id`，并用 `expectedRunId` 固定已核对的当前运行。配置或运行变化时重新读取核对。受理不等于已开始消费或已经停止，轮询优先用不含转换配置的 `data_etl_task_status`，并用 `data_etl_run_list` / `data_etl_run_get` 按运行事实及观察时间核对。需要查看位点或积压时，可用任务 `id` 作为 `kafka_group_list` 的 `keyword`，再用实际返回的消费组 `id` 调用 `kafka_group_get` 并结合输入 Topic 核对；不要按任务名称猜消费组名称，列表为空也不能证明任务已停止。应用新版本前先停止并确认旧执行结束；首次启动后不能更改输入 Topic 或首次消费位置。`AT_LEAST_ONCE` 在整批输出确认后提交输入位点，故障恢复可能重复；`KAFKA_TRANSACTIONAL` 在 Kafka 内以事务同成同败提交输出和位点，无法确认本轮完成时报失败并保留批次证据。异常消息、消费位点丢失、Topic 重建或旧执行者状态不明时不自动跳过或重置起点。正常成功批次不写 MySQL 批次账本，运行详情通过低频心跳和处理计数观察；MySQL 保存首次固定起点、确认干净退出时的各分区已提交位点快照和失败运行的证据。干净停止后再次启动会先核对 Topic、专用消费组和各分区快照；位点缺失、变化或与快照不一致时拒绝自动续跑并报告具体原因。运行中重平衡先结束在途批次，再使用进程内最近确认的位点与 broker 核对，不因启动快照陈旧而否定已确认进度。Kafka 已提交位点是权威；首次固定起点后没有可消费消息而干净停止时，保存“无已提交位点 + 已固定起点”，再次确认仍无位点即可从固定起点继续。
 
-删除前先用 `data_etl_task_status` 核对任务 ID、修订、期望和观测状态及当前运行。仅为取得修订或轮询时不要用会返回完整映射的 `data_etl_task_get`。需要确认输入输出 Topic 时可查任务列表，只有需要检查映射且获授权时再读完整配置。说明停止供数的影响，停止与删除分别列入方案。若仍在运行，不得未经批准先停。曾经启动时核对最新运行已结束、`workerStopped` 和待核对批次，检查分页。无法确认时停止删除。
+删除前先用 `data_etl_task_status` 核对任务 ID、修订、期望和观测状态及当前运行。仅为取得修订或轮询时不要用会返回完整映射的 `data_etl_task_get`。需要确认输入输出 Topic 时可查任务列表，只有需要检查映射且获授权时再读完整配置。说明停止供数的影响，停止与删除分别列入方案。若仍在运行，不得未经批准先停。曾经启动时核对最新运行已结束、`workerStopped` 和异常批次，检查分页。无法确认时停止删除。
 
-取得删除确认且任务已停止、无当前运行或待核对批次后，传 `id`、已核对的 `revision`、新 `requestId` 和 `confirmed:true` 调用 `data_etl_task_delete`。任务从列表移除，运行和审计历史保留，Kafka Topic、消息及消费组不删除。不要承诺恢复原任务。结果未知用 `data_etl_request_get` 查原 `requestId`，不重复删除。
+取得删除确认且任务已停止、不存在运行占用且服务端允许删除后，传 `id`、已核对的 `revision`、新 `requestId` 和 `confirmed:true` 调用 `data_etl_task_delete`。任务从列表移除，运行和审计历史保留，Kafka Topic、消息及消费组不删除。不要承诺恢复原任务。结果未知用 `data_etl_request_get` 查原 `requestId`，不重复删除。
 
 后台执行需要预先绑定启用的 SERVICE 主体；如未配置，请管理员在管理端“数据开发 → 定时任务 → 后台执行设置”中创建或绑定，插件不管理该主体。启动不可用也可能是 Kafka 或转换运行环境未就绪，应根据实际状态排查。支持此设置的服务可用 `PLATFORM_DATA_ETL_MAX_RUNNING` 设置同时执行上限（默认 4，范围 1–32）；以各环境实际版本和配置为准。达到上限时已受理的任务可能等待执行，须观察运行状态和处理进度；转换子进程执行并发及队列与数据接口等能力共享，应同时评估资源和影响。
 
-每次新命令预先记录稳定请求身份。响应丢失时以 `data_etl_request_get` 按原 `requestId` 查询同一操作者的原事实，核对返回的动作并查看关联运行；查询不到或证据不足不等于未执行，不得换身份重发。仅要求查看时止于读取原请求、运行及批次。向用户说明核对后可能恢复消费的影响，获得授权后才使用 `data_etl_run_reconcile`，传原运行 `id`、新 `requestId` 和确认；受理核对不等于已经确认 Kafka 结果，也不会自动重发旧输出。若任务期望状态仍为 `RUNNING` 且核对确认完成，原运行会重新排队并继续消费、产生新输出；仅希望核对并保持停止时，应先经用户授权对原运行提交停止意图，再核对。仅在授权范围内读取转换配置和样本，不在普通日志、审计或错误中复制配置、消息或凭据。需要 Kafka 到 Doris 的 Routine Load 时转交 `data-platform-doris-imports`，该能力独立于 ETL 转换。
+每次新命令预先记录稳定请求身份。响应丢失时使用 `data_etl_request_get` 按原 `requestId` 查同一操作者、动作和关联运行。查不到或证据不足不能证明没有生效，禁止换身份重发。仅在授权范围内读取转换配置和样本，不在普通日志、审计或错误中复制配置、消息或凭据。需要 Kafka 到 Doris 的 Routine Load 时转交 `data-platform-doris-imports`，该能力独立于 ETL 转换。
 
-结果未知时，先在 `data_etl_run_get` 核对原运行的 `workerStopped` 和 `pendingBatches`；`pendingHasMore:true` 时通过 `data_etl_run_batches` 分页并核对 `runId`。批次 offset 是十进制字符串，`UNKNOWN_OUTPUT` 表示输出结果待核对，`UNKNOWN_OFFSET` 表示位点提交待核对，`UNKNOWN_TRANSACTION` 表示 Kafka 事务提交或中止待核对。如已获上述核对授权，使用 `data_etl_run_reconcile` 核对原 Kafka 位点；核对使用稳定 OffsetFetch 语义，原运行使用事务时先按原 transactional ID 执行 producer fencing。无法确认、协议不支持稳定位点或超时都保持待核对，不把调用成功当成本地提交事实。不能确认完成时，先确认任务期望状态为 `STOPPED`、旧执行者已停止且 `reconcileRequested=false`。新关联运行使用任务当前修订的转换配置、输出 Topic 和交付模式，不一定与原运行相同；读取并展示新旧版本差异，向用户说明可能重复及输出变化。用户明确接受后，`data_etl_run_replay` 传原运行 `id`、新 `requestId`、任务当前 `revision`、`acknowledgeDuplicates:true` 与 `confirmed:true`。平台核验旧执行者、Topic 身份和消费起点，新消费者加入后还会复核位点；不满足条件则保留待核对。原运行没有批次行时，只要旧执行者已确认停止且位点仍有效，也可在明确接受重复后创建关联的新运行；位点缺位、过期或 Topic 重建可能丢数，不能仅凭接受重复放行。旧运行和异常恢复事实保留原记录，不直接重发旧输出缓冲。新命令响应丢失时仍按其原 `requestId` 查询。
+## 失败诊断与重新消费
+
+1. 运行 `FAILED` 时直接检查 `data_etl_run_get` 的原因、`workerStopped`、`pendingBatches` 与 `replayCandidate`。`pendingHasMore:true` 时用 `data_etl_run_batches` 翻完所有页并核实 `runId`。批次 offset 按十进制字符串处理。区分输出、位点提交和事务回执缺失。没有批次行不能证明未写出。缺少退出证据不能推断原消费者已停止。
+2. 核实原集群、Topic 身份、专用消费组、分区、输入起点及已提交位点。按下方步骤只读对账。输出和目标都齐全时结束，原失败记录不改写。若位点过期、输入身份变化、不能防止迟到输出或无法判断影响，说明证据缺口，不推进位点，不重放。
+3. 重新消费是独立操作。仅当原运行是最新失败记录、`replayCandidate=true`、执行者已停、任务期望状态为 `STOPPED` 且没有当前运行时才考虑。给用户列出原运行 ID、覆盖范围、任务新旧修订、映射和输出 Topic 的变化、重复风险、去重办法及验收方案。它使用当前任务配置，可能再次输出已处理的消息，不能作为只补缺失键的替代方式。
+4. 用户明确批准方案并接受重复风险后，复查旧执行者已停、任务修订和位点。按实际签名使用 `data_etl_run_replay`，传原运行 `id`、新 `requestId`、当前任务 `revision`、`acknowledgeDuplicates:true` 和 `confirmed:true`。平台仍会验证执行者、Topic 和位点。接受重复风险不授权跨过未处理的消息。若起点变化无法解释，先查原分区、提交点和外部改动，不自动调整位点。查新运行和下游效果，响应丢失只查原请求。
 
 映射校验、转换、资源限制等明确失败按原错误码处理。`data_etl_session_stop_unknown` 表示原 Kafka 客户端停止未确认，先查原运行和进程。输出、位点或事务未确认时分别检查对应范围。已有事务或位点风险未排除前不得重发消息或推进消费位置。
 
@@ -50,9 +55,9 @@ description: 在数据开发平台将 Kafka 消息映射、过滤或拆分后写
 只核对授权范围内的原事实。每步记录环境、对象标识、观测时间和证据。遇到缺口就说明最后能确认的环节及下一步所需证据。直连 Routine Load 时跳过 ETL。
 
 1. **Broker 接收**。从发送回执取 Topic、分区和 offset。回执丢失时按 [Kafka 原尝试](../kafka/SKILL.md) 核对。`kafka_topic_offsets` 分别查该分区 EARLIEST 和 LATEST，后者是末尾的下一位置。已超出保留范围或无法确认 Topic 身份时，不能从当前消息推断原事件。
-2. **输入与 ETL**。核实配置的输入、输出 Topic、任务修订和运行 ID。`kafka_group_get` 读取实际输入消费组的 `partitions`，按同一 Topic 和分区核对 `committed`。这是下次读取位置。`data_etl_run_get` 检查消息、过滤和输出计数、异常及心跳。`data_etl_run_batches` 按页核对原运行尚未完成的分区范围，区分输出、位点与事务待确认。没有异常批次不能证明某条消息已写出。新旧修订不同时不得拿当前配置替代原配置。
+2. **输入与 ETL**。核实配置的输入、输出 Topic、任务修订和运行 ID。`kafka_group_get` 读取实际输入消费组的 `partitions`，按同一 Topic 和分区核对 `committed`。这是下次读取位置。`data_etl_run_get` 检查消息、过滤和输出计数、异常及心跳。`data_etl_run_batches` 按页核对原运行尚未完成的分区范围，区分输出、位点与事务回执的缺口。没有异常批次不能证明某条消息已写出。新旧修订不同时不得拿当前配置替代原配置。
 3. **输出与下游消费**。一条输入可过滤、生成一条或多条输出。只有业务键或映射保留的来源坐标等证据才能关联输入与输出，禁止跨 Topic 直接比较 offset。核对实际输出 Topic、分区及下游进度。样本可能含未提交记录，不能据此证明事务已提交。`doris_routine_load_list` 按库确认作业 ID、Topic、状态、进度和错误行数，`doris_routine_load_tasks` 核对原作业的任务与事务。进度口径不清时不要套用消费组规则。
 4. **目标可见**。确认多表路由、过滤条件、目标库表、时间窗及唯一键合并规则。用 `doris_sql_query` 按业务键或已保留的来源标识核对最少必要结果。累计写入数量、任务处于 RUNNING、事务已提交均不足以证明某条记录当前可见。
-5. **决定是否恢复**。若只是下游落后，先追踪原位点和任务。若需重放，核实旧执行者、起点、配置变化、重复输出与目标去重能力，取得明确授权后再按原运行的核对与重新消费流程处理。不能自动重发、改位点、停作业或重建。
+5. **决定是否恢复**。若只是下游落后，先追踪原位点和任务。若需重放，核实旧执行者、起点、配置变化、重复输出与目标去重能力，取得明确授权后再按[重新消费流程](#失败诊断与重新消费)处理。不能自动重发、改位点、停作业或重建。
 
 例如发送回执为分区 2、offset `"105"`，已核实的输入组下一位置仍为 `"102"`。可确认 Broker 已接收，当前组的已提交进度尚未覆盖该消息。不能推断 ETL 尚未读取或目标已入仓。若下一位置变为 `"106"` 但没有输出关联证据，继续核实过滤与输出，仍不能认定 Doris 写入成功。

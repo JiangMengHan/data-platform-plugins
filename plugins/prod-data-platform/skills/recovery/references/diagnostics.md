@@ -24,5 +24,5 @@ RAW缓存是源结果，不是经过transform/lookup/summary的当前FINAL。先
 ## 逻辑调用与执行节点
 
 - `data_api_call_list` 每项是一次逻辑调用，支持 apiId、versionId、channel、purpose、entryPoint、ownerId、actorId、taskRunId、operationId、requestId、callId 和 status 等条件。默认七天，日期使用含时区的 RFC3339。手动任务按原发起通道查询，计划触发为 scheduler，执行主体另看 actorDomain 和 actorId。open_api 是外部访问，开放授权调整仍查管理员的操作日志。
-- 把列表项 id 传给 `data_api_call_get` 的 callId，核对 status、executionStatus、deliveryStatus、failureStage、errorCode 与 effect。底层成功后仍可能投影或复核失败，服务端已生成或写出不表示对端保存。traceId 可交给 `data_api_query_trace` 查看已保留的查询节点，nodeCount 是观测数。固定数据、SQL 写入与导入 RAW 可能没有表格查询节点。数值缺失不能解释为零。
+- 把列表项 id 传给 `data_api_call_get` 的 callId，核对 status、executionStatus、deliveryStatus、failureStage、errorCode 与 effect。`status=failed` 且 `effect=unknown` 时报告调用失败，保留影响的不确定性，不能据此重新执行。底层成功后仍可能投影或复核失败，服务端已生成或写出不表示对端保存。traceId 可交给 `data_api_query_trace` 查看已保留的查询节点，nodeCount 是观测数。固定数据、SQL 写入与导入 RAW 可能没有表格查询节点。数值缺失不能解释为零。
 - 调用摘要与节点异步记录，清理、进程退出或队列压力下可能缺失。查不到时不要断言没有执行。写入仍按本人原工具和原尝试号、任务步骤或专用回执核对，不能根据日志状态自动重发。

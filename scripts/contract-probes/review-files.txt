@@ -104,3 +104,11 @@ backend/internal/modules/dataapi/call.go
 backend/internal/modules/dataapi/diagnostic/calls.go
 backend/internal/modules/audit/service.go
 backend/internal/transport/mcp/access_log.go
+backend/internal/modules/connection/doris_stream_commit.go
+backend/internal/modules/dataimport/execute_sequence.go
+backend/internal/modules/dataimport/executor.go
+backend/internal/modules/scheduledtasks/execution.go
+backend/internal/modules/scheduledtasks/import_evidence.go
+backend/internal/modules/notification/resend_preview.go
+backend/internal/modules/workspace/reconcile.go
+backend/internal/modules/dataetl/runtime.go

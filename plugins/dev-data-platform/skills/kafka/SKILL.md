@@ -41,7 +41,7 @@ description: 测试服：通过数据开发平台查看 Kafka 集群、创建和
 
 发送前核对实际集群、Topic、消息数量、业务含义、Key、分区、下游影响及是否为 tombstone。测试消息也可能触发入库和通知，只有明确批准真实发送时才能发送。只验证转换逻辑时，优先在授权范围内使用 `data_etl_preview` 或本地样本，不向业务 Topic 投递。
 
-成功发送后记录 Topic、`partition` 和十进制字符串 `offset`，不要在错误或日志中复制消息内容。超时或断连时，用 `operation_attempt_get` 传原 `tool` 和原 `attemptId`，不能把 Topic 名当成 `resourceId`。仅在本人、工具和尝试能对应唯一成功事实时确认成功。发送有完整证据时另返回分区和位点，旧记录缺失的坐标不能填零。查无记录、存在歧义或原结果未知时保留未知，不重发。不能单凭同名 Topic 或相同 Key 判定本次成功。
+成功发送后记录 Topic、`partition` 和十进制字符串 `offset`，不要在错误或日志中复制消息内容。超时或断连时，用 `operation_attempt_get` 传原 `tool` 和原 `attemptId`，不能把 Topic 名当成 `resourceId`。仅在本人、工具和尝试能对应唯一成功事实时确认成功。发送有完整证据时另返回分区和位点，旧记录缺失的坐标不能填零。查无记录、存在歧义或回执缺失时说明证据缺口，不重发。不能单凭同名 Topic 或相同 Key 判定本次成功。若原操作日志中有 `targetObservation`，将其当作目标配置或身份的辅助观测。`configuration_matches` 只能说明配置匹配，`same_topic` 也不能证明消息已写入。发现 `identity_changed` 时停止把同名 Topic 关联到原操作。
 
 已确认发送但目标缺行时，按 [Kafka 到 Doris 的证据顺序](../data-etl/SKILL.md#从-kafka-核对到-doris) 逐段定位。
 

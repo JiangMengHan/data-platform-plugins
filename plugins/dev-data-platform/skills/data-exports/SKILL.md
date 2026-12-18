@@ -18,8 +18,8 @@ description: 测试服：在数据开发平台将一条受控 SELECT 后台导�
 导出前明确库表、列、过滤范围、时间窗、预计规模和格式。区分提交导出、领取链接和转发给第三方。一次明确授权可覆盖多个写明的步骤，未包含的步骤不主动执行。仅为排障或备份不能擅自生成文件。转发前确认接收对象和持有者访问风险，避免在共享对话中披露未获准分享的链接。
 
 1. 用 `connection_candidates` 或 `connection_list` 核对目标连接、类型和运行代次；必要时用相应连接元信息核对数据库、表和字段。支持 Doris、MySQL、MariaDB、SQL Server、ClickHouse，含账号可查询的视图和 ClickHouse 分布式表。SQL 必须通过平台只读查询校验，数据范围、查询与导出格式须得到用户授权；不要把业务数据、SQL 或链接写进普通日志。
-2. 发现 `data_export_create` 并以实际 schema 为准：传 `name`、`connectionId`、最新 `expectedRuntimeGeneration`、`database`、完整 `sql`、`format`（`csv` / `xlsx`）、`confirmed:true`，可选 `csvSafe`；运行代次变化需重新核对。CSV 的公式安全模式会修改公式前缀文本；未明确要求时不启用。基础 CSV 使用 UTF-8 BOM，SQL NULL 写为 `\N`，空字符串写为空字段；原文本以反斜杠开头时额外转义首个反斜杠。读取方需按该约定还原，才能区分 NULL、空字符串和原始 `\N`。事先保存新的 32 位小写十六进制 `attemptId`。受理代表已排队，不代表导出完成。响应未知时用 `operation_attempt_get` 按 `data_export_create` 与原 `attemptId` 查询，查不到或结果不确定继续待核对，不自动重发。
-3. 用 `data_export_get` 按任务 ID 或 `data_export_list` 分页读取状态、已写行数与失败原因。`queued` / `running` 表示尚未完成；`failed` 表示任务失败，不提供部分文件。失败后不要自动重跑。执行异常可能无法证明远端查询已经停止，按平台原租约证据处理。
+2. 发现 `data_export_create` 并以实际 schema 为准：传 `name`、`connectionId`、最新 `expectedRuntimeGeneration`、`database`、完整 `sql`、`format`（`csv` / `xlsx`）、`confirmed:true`，可选 `csvSafe`；运行代次变化需重新核对。CSV 的公式安全模式会修改公式前缀文本；未明确要求时不启用。基础 CSV 使用 UTF-8 BOM，SQL NULL 写为 `\N`，空字符串写为空字段；原文本以反斜杠开头时额外转义首个反斜杠。读取方需按该约定还原，才能区分 NULL、空字符串和原始 `\N`。事先保存新的 32 位小写十六进制 `attemptId`。受理代表已排队，不代表导出完成。响应未知时用 `operation_attempt_get` 按 `data_export_create` 与原 `attemptId` 查询，证据不足时说明无法确认是否已受理，不自动重发。
+3. 用 `data_export_get` 按任务 ID 或 `data_export_list` 分页读取状态、已写行数与失败原因。`queued` / `running` 表示尚未完成；`failed` 表示任务失败，不提供部分文件。`data_export_interrupted` 表示本次导出中断，不能重新提交原查询。远端读取可能仍在运行，按原生读取租约查证。
 4. 成功文件在任务完成后保留七天。任务创建人可在管理端用本人会话直接下载有效文件，无需生成分享链接。文件内容不进入 MCP 工具响应。
 
 ## 分享和清理

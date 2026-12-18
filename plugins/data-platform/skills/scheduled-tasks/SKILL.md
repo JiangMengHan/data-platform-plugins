@@ -1,6 +1,6 @@
 ---
 name: data-platform-scheduled-tasks
-description: 在数据开发平台配置数据通知、跨库对账、日报和异常告警，安排普通数据同步、同库搬数或汇总、复杂脚本任务。选择任务类型，区分前置查询取参和导入前后步骤，核对来源列、Doris 顺序列和写入影响，管理任务分组、批量移组，创建、启停、改版或删除任务，排查失败和回填结果。
+description: 在数据开发平台配置数据通知、跨库对账、日报和异常告警，安排普通数据同步、同库搬数或汇总、复杂脚本任务。选择任务类型，区分前置查询取参和导入前后步骤，核对来源列、Doris 顺序列和写入影响，管理任务分组、批量移组，创建、启停、改版或删除任务，查明任务失败原因、只读对账、按获批方案补齐缺失数据。
 ---
 
 # 平台定时任务
@@ -31,7 +31,7 @@ description: 在数据开发平台配置数据通知、跨库对账、日报和�
 
 `scheduled_task_worker_status({})` 由管理员只读查询 Worker 的心跳、状态、各能力就绪情况和已登记活动运行数。`starting` / `draining` / `stopped` 可能暂时不受理新运行；结合 `online`、`heartbeatAt` 和对应运行记录判断，旧心跳不证明旧进程已停止，也不证明任务完成。多个导入运行共享有界的批次写入限额，额度被占用时等待，等待受运行上下文约束；已发送或结果未知的批次不自动重发。请求结果未知先按原请求 ID 核对，不盲目重发。
 
-数据通知任务单独配置渠道。其他任务的运行通知默认关闭。只有用户在创建或更新时明确要求，才传 `notifyMode`（`SUCCESS` / `FAILURE` / `ALWAYS`）和 `notifyChannelIds`；`FAILURE` 包含待核对，主动取消不通知。渠道先用 `notification_channel_list` 读取并确认启用；更新时使用 `scheduled_task_api_update_safe`、`scheduled_task_update_safe` 或 `scheduled_task_workspace_update_safe`：同时省略通知模式和渠道时保留当前配置，明确传 `notifyMode: NONE` 才关闭。通知渠道与投递核对见 `data-platform-notifications`。
+数据通知任务单独配置渠道。其他任务的运行通知默认关闭。只有用户在创建或更新时明确要求，才传 `notifyMode`（`SUCCESS` / `FAILURE` / `ALWAYS`）和 `notifyChannelIds`；`FAILURE` 仅按运行失败通知，主动取消不通知。投递结果单独查看。渠道先用 `notification_channel_list` 读取并确认启用；更新时使用 `scheduled_task_api_update_safe`、`scheduled_task_update_safe` 或 `scheduled_task_workspace_update_safe`：同时省略通知模式和渠道时保留当前配置，明确传 `notifyMode: NONE` 才关闭。通知渠道与投递核对见 `data-platform-notifications`。
 
 ### 分组与批量整理
 
@@ -49,16 +49,22 @@ description: 在数据开发平台配置数据通知、跨库对账、日报和�
 
 ## 先报告运行结论
 
+遇到失败、超时、停在某一步或数据缺失，直接按[失败定位、只读对账与补数流程](../recovery/references/import-failures.md)处理。先查证据，数据已齐就报告无需补数。有缺口先列补数方案，获用户明确授权后只补仍缺失的记录。只查看问题时不触发新运行。
+
+失败表示本轮未完成交付或未能确认全部必要效果。历史失败不阻止下一轮正常调度。每轮使用自己的时间窗，不自动重跑失败的那一轮。追加表、固定范围和滚动窗口仍有重复风险。已停用、依赖变化、实际占用或权限不足仍可导致本轮未执行。
+
 - 首先报告实际运行状态。`succeeded` 报告成功，`failed` 说明失败步骤、可公开的 `errorMessage` 或 `errorCode`、已生效范围与处理办法。`canceled` 表示已取消，之前的提交仍可能生效。`pending`、`running` 分别报告排队中、运行中。触发受理只说明进入队列。
 - 有运行 ID 就查 `scheduled_task_run_get`。查导入详情时，`scheduled_task_import_evidence` 的 `runPhase` 也可提供本次观察的状态。缺失或观测不一致时查原运行。刷新失败单独说明，不覆盖已确认的结论。明确失败无需人工确认。
-- 中断后查看 `scheduled_task_api_steps` 或 `scheduled_task_import_evidence` 的 `interruption` 提示。它按第 1 步起算，步骤 `index` 从 0 开始。以实际回执分别列出已成功、明确失败、未发送和待核对的范围。若第 20 步失败，前 19 步可能已写入。先核对第 20 步的批次，再只为确认安全的缺口制定补数方案。Worker 失联、缺少记录、缺少影响行数均不能证明未生效。
+- 中断后查看 `scheduled_task_api_steps` 或 `scheduled_task_import_evidence` 的 `interruption` 提示。它按第 1 步起算，步骤 `index` 从 0 开始。以实际回执分别列出已成功、明确失败、未发送和缺少回执的范围。若第 20 步失败，前 19 步可能已写入。先核对第 20 步的批次，再只为确认安全的缺口制定补数方案。Worker 失联、缺少记录、缺少影响行数均不能证明未生效。
 - 若 `steps[].errorCode=data_import_pre_query_empty`，该步前置无匹配，未打开主来源，无读取回执是预期结果。按步骤查看其他来源和后续操作，不把本步当成主 SQL 已读 0 行。
 - 来源完整、`sourceRows="0"`、`batchCounts.total=0`、`writeEffect=not_sent` 且运行成功时，报告“成功，来源 0 行，无需写入”。不要从空页或缺失记录推断 0 行，不扩大窗口补跑。前置和后置接口的影响单独看步骤。
-- 核对运行时间时使用 `startedAt` 和 `finishedAt`，受理时间 `createdAt` 不计入执行耗时。运行中只报截至观察时的已用时间，待核对不以更新时间推算结束时刻。
+- 核对运行时间时使用 `startedAt` 和 `finishedAt`，受理时间 `createdAt` 不计入执行耗时。运行中只报截至观察时的已用时间，缺少结束时间时不以更新时间推算。平台执行结束也不能证明远端进程已经停止。
 - `batchCounts.committedRows` 是整次运行所有已提交批次的 `loadedRows` 精确十进制合计，包含部分写入和已可见批次，不包含未确认及回滚批次。无已提交批次、缺少任一已提交批次行数或旧服务可能不返回该值，缺失不得当作零。不能以单页批次之和推算总量。失败时同时报告已经提交及仍未确认的范围。
 - `batchCounts` 汇总全部目标批次，`committed` 包含已可见批次，`visible` 是已可见的数量。Doris 报告可见性、接收行数 `loadedRows`、过滤行数 `filteredRows` 和未选中行数 `unselectedRows`。明细分页时核实所有批次和计数齐全再求和，缺失不补零。旧版本和重复键可能计入接收行数，实际变更键数需另行对账。其他目标按驱动回执报告已提交批次和已知影响行数。
-- `writeEffect` 只描述目标批次。`not_sent` 未发送，`aborted` 均未提交，`committed_before_stop` 停止前已有提交，`pending_visibility` 已提交待可见，`unknown` 有批次回执未确认，`unconfirmed` 暂无完整结论。旧服务缺少字段时只报告已有证据。历史 `data_import_before_write_failed` 只能证明未发送目标批次，不能据此断定表配置有误。
-- 提交回执缺失按原动作与请求编号查 `scheduled_task_request_get`。结果未知先查原记录，有新证据并获准时才登记核对。告知缺少的证据，不自动重发、重跑或解除阻塞。
+- 新版 `scheduled_task_import_evidence` 可提供原来源 `sourceConnectionId`、`sourceRuntimeGeneration`，以及可验证的定时上一日窗口 `windowStart`、`windowEnd`。手动执行不据此推测时间窗。批次 `operationId` 用于关联原操作，`transactionId` 存在时保留精确十进制字符串。旧服务或旧记录可能只有部分字段。
+- `writeEffect` 只描述目标批次。`not_sent` 未发送，`aborted` 均未提交，`committed_before_stop` 停止前已有提交，`pending_visibility` 已提交待可见，`unknown` 有批次回执未确认，`unconfirmed` 暂无完整结论。没有批次且回执不完整也不能断言未写入。旧服务缺少字段时只报告已有证据。历史 `data_import_before_write_failed` 只能证明未发送目标批次，不能据此断定表配置有误。
+- 定时导入 Doris 时，支持该能力的 Worker 对尚未发出当前 HTTP 请求的临时建连故障最多尝试 3 次。首次建连失败返回 `doris_stream_connect_failed` 时，该批未发送，不代表先前批次未生效。按运行编号、步骤和批次查看 Worker 应用日志 `connection.doris_stream.transport`（节点、阶段、次数、耗时、原因）及 `connection.doris_stream.settlement`（回执或入库异常）。重定向仅重试下一跳建连，不重发已发请求。原请求可能生效且证据不足时仍按原运行核对，不据耗时或缺失日志推断结果。
+- 提交响应缺失时用 `scheduled_task_request_get` 按原动作和请求编号读取回执，先确定是否已受理、是否有运行编号。查不到就说明证据缺口，不能断定未执行或重发。
 
 ## 数据通知
 
@@ -73,8 +79,8 @@ description: 在数据开发平台配置数据通知、跨库对账、日报和�
 1. 先核对 `scheduled_task_types` 和 `scheduled_task_worker_status` 的 `apiExecuteReady`。使用 `data_api_list` 指定 `apiType: SQL_EXECUTE`、`enabled: true`、`publishedOnly: true`、`archived: false`，再用 `scheduled_task_api_contracts` 按顺序传 `apiIds`（1～32 个，可重复）读取名称、版本、语句类型、连接、库和精确的 `parametersJSON`。仅契约不能证明实际写入范围。先核对发布 SQL、必填过滤、日期边界、重复执行影响和上下游可见性。删除、覆盖或批量更改遵循[变更确认规则](../task-planning/references/destructive-changes.md)。
 2. 创建用 `scheduled_task_api_create` 传新 `requestId`、`name`、`rule:{zone,cron?}`、`definition:{runTimeoutSeconds?,steps:[{apiId,versionId,params,timeoutSeconds?}]}` 及 `confirmed:true`。参数来源为 `STATIC`（带精确的 `valueJSON`）、`SCHEDULED_AT`、`PREVIOUS_DAY_START`、`PREVIOUS_DAY_END`，日期按任务时区与本次计划时刻计算。未配置参数用空对象。每步默认 1800 秒，可设 1～1800 秒，整次从 Worker 开始运行计时。新建或重新保存后，任一步的发布版本变化都会在执行前阻止整次受理。
 3. 更新用 `scheduled_task_api_update_safe`，另传任务 `id` 和最新 `revision`，从 `scheduled_task_get` 的 `apiExecute.steps` 保留所有未改步骤及参数。创建默认停用，明确获准后用 `scheduled_task_set_enabled` 启用。五字段 Cron 留空仅手动。停止调度不取消已受理运行。
-4. 手动运行前用 `scheduled_task_api_contracts` 传 `taskId`、`revision`（与 `apiIds` 互斥）取得各步当前契约和本次参数建议 `paramsJSON`。预填值按读取时刻计算，必须核对日期。用 `scheduled_task_api_run_now` 传任务 `id`、`revision`、新 `requestId`、`confirmed:true` 和有序的 `steps:[{apiId,versionId,paramsJSON}]`。每步传精确 JSON 对象文本，无参数传 `"{}"`。同任务活动或未确认的未知运行会阻止新运行，计划到点记录跳过。
-5. 提交响应不明用 `scheduled_task_request_get` 按原动作及请求编号核对。受理成功用 `scheduled_task_run_get`、`scheduled_task_api_steps` 传原运行 `id` 查看各步实际版本、阶段、影响行数和操作编号。影响行数为字符串，null 代表未返回。任一步失败或未知即停止，已成功步骤仍可能生效。取消只提交意图。用 `scheduled_task_run_reconcile` 核对后台主体原回执，不能用本人直接写入的查证工具代替。无证据继续未知，不自动重发或补跑。只有用户明确确认原 SQL 已终止且已核实各步业务影响，才用 `scheduled_task_api_acknowledge` 传运行 `id`、最新运行 `revision`、新 `requestId` 和 `confirmed:true` 解除调度阻塞。原未知状态、凭据占用和证据保留。
+4. 手动运行前用 `scheduled_task_api_contracts` 传 `taskId`、`revision`（与 `apiIds` 互斥）取得各步当前契约和本次参数建议 `paramsJSON`。预填值按读取时刻计算，必须核对日期。用 `scheduled_task_api_run_now` 传任务 `id`、`revision`、新 `requestId`、`confirmed:true` 和有序的 `steps:[{apiId,versionId,paramsJSON}]`。每步传精确 JSON 对象文本，无参数传 `"{}"`。同一任务仍在排队或执行时不并行启动，计划到点记录跳过。
+5. 提交响应缺失时用 `scheduled_task_request_get` 查原动作及请求编号。受理成功后用 `scheduled_task_run_get`、`scheduled_task_api_steps` 传原运行 `id` 查看各步实际版本、阶段、影响行数和操作编号。影响行数为字符串，null 代表未返回。任一步失败就停止后续步骤。已提交步骤仍然生效。按原运行查原因，分步只读对账。不能用本人另一次执行的回执代替后台主体原回执，不自动重发或补跑。
 
 ## 工作空间脚本任务
 
@@ -82,12 +88,12 @@ description: 在数据开发平台配置数据通知、跨库对账、日报和�
 
 在 `definition` 同时填写 `connectionScope` 和 `networkMode`，格式见[工作空间](../workspaces/SKILL.md)。首次启用或扩大范围时，对比手动运行与任务的发布版本、入口、直连和网络差异并取得授权。新建两项均省略时默认共享网络且不注入连接。更新同时省略保留原范围，旧任务可能沿用全部可用直连，不能把缺字段当空数组。连接代次已变时须重读核对。
 
-同一工作空间的同一路径在手动运行和不同定时任务之间互斥；已有待执行、运行中或待核对任务时，新的手动触发直接拒绝，定时到点记录跳过。入口待核对时先处理原运行，不重放。升级前已受理的重复运行在领取时发现冲突会明确失败，不执行脚本。
+同一工作空间的同一路径在手动运行和不同定时任务之间互斥。已有待执行或运行中任务时，新的手动触发直接拒绝，定时到点记录跳过。历史失败不要求人工解锁。遇到入口占用时先查真实进程和运行器，不能强行并发启动。
 
 1. 用 `scheduled_task_workspace_create` 传新的 `requestId`、`name`、`rule:{zone,cron?}`、`definition:{workspaceId,workspaceVersionId,entryPath,arguments?,connectionScope?,networkMode?}`、可选 `notifyMode` / `notifyChannelIds` 和 `confirmed:true`。保存只做静态校验，任务初始停用；依赖将在运行时安装。更新使用 `scheduled_task_workspace_update_safe` 并传任务 `id` 和最新 `revision`，应保留已有参数和通知配置；成功后切换当前配置，已受理运行保留原快照。
 2. 仅在已授权启用时通过 `scheduled_task_set_enabled` 启用，无单独的任务发布动作；手动运行用 `scheduled_task_workspace_run_now` 传 `id`、最新 `revision`、新 `requestId` 和 `confirmed:true`。规则使用五字段 Cron 和 IANA 时区，Cron 留空表示仅手动；运行均使用任务当前发布的空间版本，不受空间草稿改动影响。下一次启动读取最新空间变量并复核已绑定的连接代次；不要在代码、工具参数、聊天或日志中提供凭据。
 3. 用 `scheduled_task_run_get`、`scheduled_task_run_list` 和 `scheduled_task_trigger_list` 查看受理、终态和计划跳过；脚本运行的 `workspaceId` 与运行 `id` 可直接用于 `workspace_run_get` 和 `workspace_run_output`，增量读取直到没有剩余输出。`PLATFORM_TASK_ID`、`PLATFORM_RUN_ID`、`PLATFORM_TRIGGER_TIME`、`PLATFORM_TASK_TIMEZONE` 和 `PLATFORM_TRIGGER_TYPE` 由平台注入；时间为触发时刻，类型为 `cron` 或 `manual`。
-4. 取消只提交意图。中断后的 `needs_verification` 不证明未执行，先通过 `workspace_run_get` 检查原进程退出证据，再检查原运行输出及目标数据，不自动重跑。在用户明确确认已核对外部影响后，才使用 `scheduled_task_workspace_acknowledge` 携带运行 `id`、运行最新 `revision`、新 `requestId` 和 `confirmed:true` 解除后续运行阻塞；原运行继续保留结果未知的事实。响应不明用 `scheduled_task_request_get` 查询原动作和原 `requestId`。
+4. 取消只提交意图。中断时报告失败，使用 `workspace_run_get` 查看原进程退出证据，再查输出及目标数据，不自动重跑。提交响应缺失时用 `scheduled_task_request_get` 查原动作与原 `requestId`。
 
 ## 数据接口定时导入
 
@@ -123,23 +129,23 @@ Doris Unique Key 默认整行更新。用户需要多路分别写同一张表的
 - `scheduled_task_create` 传 `requestId`、`name`、首个来源当前发布的 `versionId` 作为 `sourceVersionId`、`rule:{zone,cron?}`、`definition:{apiId,sourceDatabase?,targetConnectionId,targetDatabase,targetSchema?,targetTable,observedMicrosColumn?,params,runTimeoutSeconds?,timeoutSeconds?,before?,additionalSources?,after?}` 及可选的通知设置。SQL Server 必填 `targetSchema`。`apiId` 和 `params` 属于首个来源，不能另传原始 SQL、源连接或列映射。
 - 可选的 `before` 和 `after` 只用 `{apiId,versionId,params,timeoutSeconds?}`，禁止选库。`additionalSources` 每项用 `{apiId,versionId,params,sourceDatabase?,timeoutSeconds?}`。例如 32 个分库复用同一已发布版本，首个来源选第一个库，再配置 31 项逐项选库，核对无漏库或意外重复。各步独立配置 `STATIC`（`valueJSON` 为精确 JSON 文本）、`SCHEDULED_AT`、`PREVIOUS_DAY_START` 或 `PREVIOUS_DAY_END`。前后接口可用已发布且启用的查询或写入接口，无需开放原始行。
 - 更新使用 `scheduled_task_update_safe`，另传任务 `id`、最新 `revision`。保存切换当前配置，无额外任务发布动作，已受理运行保留原快照。新建默认停用。启停用 `scheduled_task_set_enabled`，传任务 `id`、`revision`、`requestId`、`enabled`。停用不撤销已受理运行。
-- 手动执行前重读任务修订和各接口契约，核实启用状态、已批准的实际参数与日期。`scheduled_task_run_now` 传任务 `id`、`revision`、`requestId` 和 `steps:[{versionId,paramsJSON}, ...]`，顺序为可选前置、所有来源、可选后置。无参数的步骤传 `"{}"`。不能选择历史发布版。任务运行中或未知结果仍阻止执行时，不创建新运行。
+- 手动执行前重读任务修订和各接口契约，核实启用状态、已批准的实际参数与日期。`scheduled_task_run_now` 传任务 `id`、`revision`、`requestId` 和 `steps:[{versionId,paramsJSON}, ...]`，顺序为可选前置、所有来源、可选后置。无参数的步骤传 `"{}"`。不能选择历史发布版。同一任务仍在运行时不创建新运行。历史失败不授权重跑。
 
 ### 结果与恢复
 
-- 用 `scheduled_task_run_list`、`scheduled_task_trigger_list` 和 `scheduled_task_run_get` 区分运行结果、跳过与受理。按上文报告结论。`scheduled_task_import_evidence` 传运行 `id` 与可选 `page`、`pageSize`，核对本次固定的目标、各步骤和批次。任一步失败或结果未知时后续步骤停止，前面生效的步骤和已提交批次仍然保留。
+- 用 `scheduled_task_run_list`、`scheduled_task_trigger_list` 和 `scheduled_task_run_get` 区分运行结果、跳过与受理。按上文报告结论。`scheduled_task_import_evidence` 传运行 `id` 与可选 `page`、`pageSize`，核对本次固定的目标、各步骤和批次。任一步失败时后续步骤停止，前面生效的步骤和已提交批次仍然保留。
 - `sourceEvidenceState` 的 `not_recorded`、`recorded_incomplete`、`recorded_complete` 分别表示无读取记录、记录不完整、记录完整。未记完成不能推断没有读取。旧版单源的 `legacy:true` 表示没有逐步回执，步骤显示未知只作占位，按原运行和批次判断。
-- `scheduled_task_run_cancel` 和 `scheduled_task_run_reconcile` 均传运行 `id`、当前运行 `revision`、新 `requestId` 和确认。取消仅提交意图。核对只查原读取和批次，不重发接口或写入。提交回执丢失用 `scheduled_task_request_get` 传原 `requestId` 和完整动作，如 `scheduled_task.run`、`scheduled_task.reconcile`。查不到、证据不足或外部不可达时保留未知，不能换身份重发。
-- 仅在用户明确确认原接口、读取和写入已终止且核查了目标和全部批次后，用 `scheduled_task_import_acknowledge` 携带原运行 `id`、最新 `revision`、新 `requestId` 和 `confirmed:true` 解除调度阻塞。原未知事实、凭据占用及证据继续保留。
+- 获准取消时用 `scheduled_task_run_cancel` 传运行 `id`、当前运行 `revision`、新 `requestId` 和 `confirmed:true`。取消只提交意图。查看原记录时只调用查询工具，不能重发接口或写入。
+- 失败后按[导入失败处理流程](../recovery/references/import-failures.md)检查所有来源和原批次，数据已齐就结束。不能根据一步超时、运行失败或某个来源被跳过直接补数。
 
 ## 删除与恢复
 
-先只读检查任务状态、当前生效版本、时区和计划、运行及待核对事实。任务仍启用时说明停用后哪些后续触发或供数会受影响，给出“仅停用”“停用并删除”“暂不操作”的选择。不能为了核查先停用，不能自动取消运行或代用户作人工确认。停用不撤销已经受理的运行。
+先只读检查任务状态、当前生效版本、时区和计划、活动运行和实际资源占用。任务仍启用时说明停用后哪些后续触发或供数会受影响，给出“仅停用”“停用并删除”“暂不操作”的选择。不能为了核查先停用，不能自动取消运行。停用不撤销已经受理的运行。
 
 - 对已停用任务，用 `scheduled_task_get` 核实 `revision` 仍与批准时一致。若本次获准先停用，用原回执核对任务身份和受理结果，再重读任务，核实仅出现预期的停用变更。回执不提供最新修订，不能猜测修订号。
-- 确认没有未结束、核对中或未经人工确认的未知运行。发现新运行或意外修改时暂停。仅在删除也获批准时调用 `scheduled_task_delete`，传 `id`、核实后的 `revision`、新 `requestId` 和 `confirmed:true`。删除保留历史，不移除来源接口或目标数据。
-- 仍有未知导入或接口执行结果但均已人工确认的任务允许在满足前述条件后删除。原运行、凭据占用、来源引用及目标依赖继续保留。删除不证明原执行已结束。历史未知结果本身不阻塞其他功能或发布，实际运行中的工作仍须排空。
-- 用 `scheduled_task_list` 的 `deletedUnresolved:true` 查看此类已删除任务及保留修订。恢复获准后用 `scheduled_task_restore` 传 `id`、该 `revision`、新 `requestId` 和 `confirmed:true`。恢复后保持停用并可继续核对。删除或恢复结果未知时，用 `scheduled_task_request_get` 传原 `requestId` 和动作 `scheduled_task.delete` 或 `scheduled_task.restore` 核对。
+- 确认没有未结束的运行。发现新运行或意外修改时暂停。仅在删除也获批准时调用 `scheduled_task_delete`，传 `id`、核实后的 `revision`、新 `requestId` 和 `confirmed:true`。删除保留历史，不移除来源接口或目标数据。
+- 部分已删除任务仍保留未取得完整回执的历史运行及引用。不能凭删除推断原读取、写入或外部进程已结束。实际运行中的工作仍须排空。
+- 用 `scheduled_task_list` 的 `deletedUnresolved:true` 查看此类已删除任务及保留修订。恢复获准后用 `scheduled_task_restore` 传 `id`、该 `revision`、新 `requestId` 和 `confirmed:true`。恢复后保持停用，保留历史证据。删除或恢复结果未知时，用 `scheduled_task_request_get` 传原 `requestId` 和动作 `scheduled_task.delete` 或 `scheduled_task.restore` 核对。
 
 普通已删除任务没有通用恢复入口。恢复、重新启用和再次运行分别按用户明确授权执行。
 
