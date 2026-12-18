@@ -17,10 +17,10 @@
 | `environment_version_get` | 查询 | 读取指定的不可变环境配置版本。 | `id` `versionId` | — |
 | `workspace_context` | 查询 | 读取空间、绑定环境、入口文件和变量名称；默认草稿，变量值不返回。 | `workspaceId` | `versionId` |
 | `workspace_create` | 命令·确认 | 名称用简洁易识别的中文，尽量不超过10个字。创建工作空间并绑定已有环境定义版本；不创建 Python 环境。 | `confirmed` `id` `requestId` `input` | — |
-| `workspace_delete` | 命令·确认 | 删除未被引用的工作空间；磁盘内容移入私有保留区。 | `confirmed` `id` `requestId` `revision` `draftRevision` | — |
+| `workspace_delete` | 命令·确认 | 删除无占用的工作空间，保留历史运行，磁盘内容移入私有保留区。拒绝时检查 deleteBlockers 或 workspace_get。 | `confirmed` `id` `requestId` `revision` `draftRevision` | — |
 | `workspace_file_read` | 查询 | 按相对路径或节点 ID 读取不超过 1 MiB 的 UTF-8 文本；二进制使用 workspace_file_read_bytes。 | `workspaceId` | `nodeId` `path` |
 | `workspace_file_read_bytes` | 查询 | 按 256 KiB 分段读取草稿或发布版本文件，返回标准 Base64 和续读偏移；草稿续读须传首次 revision 和 sha256。 | `workspaceId` | `expectedRevision` `expectedSha256` `maxBytes` `nodeId` `offset` `path` `snapshotId` `versionId` |
-| `workspace_get` | 查询 | 读取工作空间环境绑定及草稿修订。 | `workspaceId` | — |
+| `workspace_get` | 查询 | 读取工作空间环境、修订及删除阻塞项 deleteBlockers（最多 20 条引用，含任务、版本及原因，截断时 truncated=true）。 | `workspaceId` | — |
 | `workspace_limits` | 查询 | 读取工作空间文件、容量、节点数和目录深度限制。 | — | — |
 | `workspace_list` | 查询 | 分页查询工作空间。 | — | `keyword` `page` `size` |
 | `workspace_new_id` | 查询 | 生成工作空间、文件、版本或请求的稳定 ID。 | — | — |

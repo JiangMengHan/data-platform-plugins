@@ -625,6 +625,8 @@ class KnowledgeReviewHookTest(unittest.TestCase):
                     reason = self.invoke(plugin, self.stop(turn=tool))["reason"]
                     self.assertIn(plugin + "-business-knowledge", reason)
                     self.assertNotIn("-lineage", reason)
+                    self.assertIn("主动查重并在授权内维护", reason)
+                    self.assertNotIn("lineage_change_apply_checked", reason)
 
     def test_lineage_review_scope_and_authorization(self):
         for plugin in sync.ENVIRONMENTS:
@@ -633,14 +635,17 @@ class KnowledgeReviewHookTest(unittest.TestCase):
             self.assertTrue({"data_api_publish", "report_publish_compact", "data_etl_task_patch",
                              "scheduled_task_update_safe", "scheduled_task_api_create", "scheduled_task_workspace_create",
                              "workspace_node_save", "workspace_publish", "sql_console_execute", "doris_sql_execute",
+                             "connection_update", "workspace_update",
                              "doris_scheduled_job_create", "doris_routine_load_stop_checked"} <= set(triggers))
             for tool in triggers:
                 with self.subTest(plugin=plugin, tool=tool):
                     self.assertEqual(self.invoke(plugin, self.event(plugin, tool, turn=tool)), {})
                     result = self.invoke(plugin, self.stop(turn=tool))
                     self.assertEqual(result["decision"], "block")
-                    for text in (plugin + "-business-knowledge", plugin + "-lineage", "不预览、不写入",
-                                 "未明确要求线上时不连接线上", "不重放", "确认后提交", "区分草稿与发布"):
+                    for text in (plugin + "-business-knowledge", plugin + "-lineage", "主动创建和更新", "lineage_resolve",
+                                 "lineage_change_preview", "lineage_change_apply_checked", "双向复查",
+                                 "持续授权", "无变化不写", "授权不足主动提出具体方案",
+                                 "未明确要求线上时不连接线上", "不重放", "区分草稿与发布"):
                         self.assertIn(text, result["reason"])
 
     def test_mixed_review_keeps_scope_once_per_environment(self):

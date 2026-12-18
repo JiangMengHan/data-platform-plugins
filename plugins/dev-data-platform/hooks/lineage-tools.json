@@ -1,4 +1,5 @@
 [
+  "connection_update",
   "data_api_archive",
   "data_api_copy",
   "data_api_create",
@@ -37,6 +38,7 @@
   "workspace_node_save_binary",
   "workspace_publish",
   "workspace_restore",
+  "workspace_update",
   "workspace_variable_delete",
   "workspace_variable_save"
 ]

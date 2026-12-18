@@ -5,6 +5,8 @@ description: 在数据开发平台管理工作空间及草稿文件、Python/Nod
 
 # 工作空间
 
+涉及字段来源、加工规则、条件依赖或版本绑定时，将[数据血缘](../lineage/SKILL.md)纳入开发和验收。变更生效后主动查重、创建或更新并双向复查，无需用户另行提醒。
+
 普通搬数和同库写入优先评估[平台原生任务](../scheduled-tasks/SKILL.md)。脚本负责自身依赖、网络访问、事务、去重和恢复。运行前核对草稿或发布版本、入口、参数、连接代次和网络。脚本写表同样先[核对两端结构](../development-standards/references/table-mapping.md)。
 
 查找工具、确认要求或必填参数时，按需查[本模块工具表](references/tools.md)。
@@ -64,7 +66,8 @@ description: 在数据开发平台管理工作空间及草稿文件、Python/Nod
 
 删除前先明确范围。空间相关操作用 `workspace_context` 核实当前目标，独立运行环境用 `environment_get` 核实。为支持请求编号的动作保存原动作和唯一 `requestId`，仅在获得相应授权后传 `confirmed:true`。
 
-- **整个空间**用 `workspace_delete`，传空间 `id`、`revision`、`draftRevision`。检查存储操作、版本引用、排队、活动运行及实际进程占用，不能单凭 `activeOnly:true` 的空列表放行。说明节点、发布版本、空间变量和空间入口运行记录等元数据会一并移除。列出能核实的版本、文件和变量数量，不回显秘密。磁盘内容移入私有保留区。`workspace_restore` 只能将已有空间的发布版本恢复到草稿，不能据此找回已删空间。
+- **整个空间**用 `workspace_delete`，传空间 `id`、`revision`、`draftRevision`。检查存储操作、版本引用、排队、活动运行及实际进程占用，不能单凭 `activeOnly:true` 的空列表放行。先用 `workspace_get` 核对 `deleteBlockers`。说明节点、发布版本及空间变量会移除。支持运行历史保留的服务可按原空间 ID 和运行 ID 查记录及保留区内的日志。旧服务可能一并移除入口运行记录，未核实服务能力前不能承诺保留。列出能核实的版本、文件和变量数量，不回显秘密。磁盘内容移入私有保留区。`workspace_restore` 只能将已有空间的发布版本恢复到草稿，不能据此找回已删空间。
+- 返回 `workspace_in_use` 时，按 `deleteBlockers.activeRunId`、`references` 里的任务、任务版本、空间版本及原因排查。当前绑定为 `current`，待切换为 `pending`，未结束为 `active_run`，历史保护为 `retained_history`，归属不明为 `unverified`。引用最多 20 条，`truncated=true` 时仅列出部分。缺字段时用 `workspace_get` 只读复核，不能推断没有引用或自动删任务、解绑、重试。
 - **草稿节点**用 `workspace_node_delete`。读 `workspace_tree`，展示完整相对路径，删除目录时列出子树数量和重要入口。目录下所有子目录和文件一并移除，已发布版本不变。传 `workspaceId`、节点 `id`、节点 `revision` 和 `draftRevision`。不能把删除草稿当成停用定时任务。
 - **空间变量**用 `workspace_variable_delete`。确认名称、引用脚本和后续运行影响，传 `workspaceId`、变量 `id` 和变量集合 `revision`。发布或恢复代码不会恢复变量值。
 - **运行环境**用 `environment_delete`，按环境 `id` 和 `revision` 删除定义及其版本。检查空间及发布版本引用，不能擅自改绑或连带删除。此工具不接收 `requestId`，按现有审计和资源事实辅助核对。

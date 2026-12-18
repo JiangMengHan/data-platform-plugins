@@ -7,6 +7,8 @@ description: 线上：用 Stream Load 导入文件，或管理主 Doris 从 Kafk
 
 # Doris 导入管理
 
+涉及字段来源、加工规则、条件依赖或版本绑定时，将[数据血缘](../lineage/SKILL.md)纳入开发和验收。变更生效后主动查重、创建或更新并双向复查，无需用户另行提醒。
+
 文件或客户端字节用 Stream Load，Kafka 持续消费用 Routine Load。先[核对输入样式、输出字段与每张目标表](../development-standards/references/table-mapping.md)，包括多表路由、空值、坏行和重复导入影响。数据库查询结果搬运另见[平台定时任务](../scheduled-tasks/SKILL.md)。
 
 查找工具、确认要求或必填参数时，按需查[本模块工具表](references/tools.md)。

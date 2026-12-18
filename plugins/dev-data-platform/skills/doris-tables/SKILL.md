@@ -7,6 +7,8 @@ description: 测试服：核对 Doris 表结构、模型、分区、分桶和 JD
 
 # Doris 库表与 JDBC Catalog
 
+涉及字段来源、加工规则、条件依赖或版本绑定时，将[数据血缘](../lineage/SKILL.md)纳入开发和验收。变更生效后主动查重、创建或更新并双向复查，无需用户另行提醒。
+
 用于同步建表时，先按[来源与目标对照](../development-standards/references/table-mapping.md)得到完整字段、键、顺序及更新语义，建表后回读。已有表先说明不兼容处，不自动改表或删表重建。
 
 拟写或排查 SQL 前读[逐类放行条件、拒绝示例和回执](references/allowlist.md)。查询函数按[方言及入口](../apis/references/sql-functions.md)核对，注释修改一次只传一个子句。
