@@ -4,7 +4,7 @@
   "author": {
     "name": "Data Platform Team"
   },
-  "version": "0.1.153",
+  "version": "0.1.154",
   "skills": "./skills/",
   "mcpServers": "./.mcp.json",
   "hooks": "./hooks/hooks.json",

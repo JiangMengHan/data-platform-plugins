@@ -24,7 +24,7 @@ description: 管理持续运行的工作空间发布版，创建、修改、启�
 - 创建和更新均传**完整** `config`。核对 `name`、`workspaceId`、`workspaceVersionId`、`entryPath`、`arguments`、`connectionScope`、`networkMode`。参数最多 32 项，每项最多 2048 字节，无参数传 `[]`。入参及日志不放秘密。无连接时显式传 `[]`，需连接时逐一绑定已核实的直连 `id` 和 `runtimeGeneration`，最多 100 项。网络按授权选择 `none` 或 `shared`。空间变量独立于发布版本，更新变量后不能推定现有进程已读取新值。
 - 资源按实例指定 `cpuMillis`（100–4000）、`memoryMiB`（64–2048）、`maxProcesses`（2–128）。指定停止宽限 `stopSeconds`（1–120）及 `autoRestart`。先核实总量和当前占用。普通脚本 `instances=1`，省略 `kafka`。托管 Kafka 仅支持 Python，使用隔离网络和空连接范围，详见[参数、示例和验收](references/kafka.md)。
 - 需要真实通知时，按[通知渠道](../notifications/SKILL.md)核对授权、目的地和修订，配置 `channelId`、`channelRevision`。未经授权不自行增加或更换渠道。
-- 更新前重读完整配置，保留不在范围内的设置，列出影响运行的差异。工作空间、入口、是否使用托管 Kafka、输入输出 Topic 和首次起点在创建后固定。目标不同应重新规划，不能通过删建原任务绕过校验。
+- 更新前重读完整配置，保留不在范围内的设置，列出影响运行的差异。工作空间、入口、是否使用托管 Kafka、输入输出 Topic 和首次起点在创建后固定。使用 `SPECIFIC_OFFSETS` 时，先核对集群、Topic ID、全部分区和各分区下一条待读的十进制字符串位点。停止且实例全部退出后可补充新增分区，已有分区不能改写。目标不同应重新规划，不能通过删建原任务绕过校验。
 
 ### 程序和实例
 
@@ -68,4 +68,5 @@ description: 管理持续运行的工作空间发布版，创建、修改、启�
 | `resident_unavailable`、`resident_log_unavailable` | 查服务、元数据、执行器、目标实例及日志保留范围。不能将不可读当作无输出 |
 | `resident_stream_invalid`、`resident_stream_unavailable` | 核对 Kafka 模式、Topic、分区、批量限制与集群的事务能力 |
 | `resident_transform_failed`、`resident_batch_limit`、`resident_stream_protocol` | 用合成样本验证异常路径、输出条数和字节数、批处理函数与 SDK 协议。不得为跳过错误而默认过滤整批 |
+| `resident_partitions_changed` | 确认输入分区变化和实例退出，刷新完整配置并按授权追加新分区的首次位点 |
 | `resident_checkpoint_invalid` | 核实原集群和 Topic 身份、各分区位点、事务及原输出，缺乏可靠证据时不重新消费 |
