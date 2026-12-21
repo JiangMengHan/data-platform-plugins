@@ -6,4 +6,4 @@
 
 | 工具 | 行为 | 用途与限制 | 声明必填 | 其他根字段 |
 |---|---|---|---|---|
-| `platform_overview_get` | 查询 | 读取管理员可见的平台概览或指定类型的明细分页。失败及跳过可返回稳定 errorCode；计划可返回当前生效的 cron、zone 和工作空间入口。区块可能为 unavailable、stale 或 not_configured；时间窗及跨页一致性以结果为准。不返回 SQL、脚本或凭据。 | — | `items` `limit` `sections` |
+| `platform_overview_get` | 查询 | 读取管理员可见的平台概览或指定类型的明细分页。常驻任务见 current 和 recent 的 resident_task 区块，items.kind=resident_task 支持 pending、running、failed_current、failed。失败及跳过可返回稳定 errorCode；计划可返回当前生效的 cron、zone 和工作空间入口。区块可能为 unavailable、stale 或 not_configured；时间窗及跨页一致性以结果为准。不返回 SQL、脚本或凭据。 | — | `items` `limit` `sections` |

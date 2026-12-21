@@ -7,6 +7,7 @@ import json
 import os
 import posixpath
 import re
+import runpy
 import shutil
 import sqlite3
 import subprocess
@@ -14,6 +15,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 
 script = Path(__file__).with_name("sync-data-platform-plugins.py")
 spec = importlib.util.spec_from_file_location("sync_platform_plugins", script)
@@ -40,6 +42,8 @@ class ContractTests(unittest.TestCase):
         self.assertEqual(contracts.group("data_api_cache_clear"), "recovery")
         self.assertEqual(contracts.group("data_api_query_checked"), "apis")
         self.assertEqual(contracts.group("portal_access_get"), "portal-access")
+        self.assertEqual(contracts.group("resident_task_status"), "resident-tasks")
+        self.assertEqual(contracts.group("resident_run_log"), "resident-tasks")
         with self.assertRaises(ValueError):
             contracts.group("future_module_write")
 
@@ -140,6 +144,66 @@ class ContractTests(unittest.TestCase):
 
 
 class PluginEnvironmentTest(unittest.TestCase):
+    def test_resident_controls_and_receipts_are_independent_of_etl(self):
+        active = {"taskId", "expectedRevision", "expectedRunId"}
+        target = {"taskId", "expectedRevision"}
+        writes = {
+            "resident_task_create": {"config"},
+            "resident_task_update_checked": target | {"config"},
+            "resident_task_start_checked": target,
+            "resident_task_restart_checked": active,
+            "resident_task_stop_checked": active,
+            "resident_task_switch_checked": active | {"targetRevision"},
+            "resident_task_delete_checked": target,
+        }
+        reads = {"resident_task_list", "resident_task_get", "resident_task_status", "resident_task_versions",
+                 "resident_run_list", "resident_run_get", "resident_run_log", "resident_task_request_get"}
+        for plugin in sync.ENVIRONMENTS:
+            with self.subTest(plugin=plugin):
+                package = sync.generated_files(plugin)
+                commands = set(json.loads(package["hooks/command-tools.json"]))
+                lineage = set(json.loads(package["hooks/lineage-tools.json"]))
+                self.assertEqual({n for n in commands if n.startswith("resident_")}, set(writes))
+                self.assertEqual(lineage & set(writes),
+                                 set(writes) - {"resident_task_restart_checked", "resident_task_stop_checked"})
+                self.assertTrue({"data_etl_task_create", "data_etl_task_patch"} <= commands & lineage)
+                guide = package["skills/resident-tasks/SKILL.md"].decode()
+                index = package["skills/resident-tasks/references/tools.md"].decode()
+                rows = {}
+                for line in index.splitlines():
+                    if line.startswith("| `"):
+                        name, effect, _, required, optional = (cell.strip() for cell in line.strip("|").split("|"))
+                        rows[name.strip("`")] = effect, set(re.findall(r"`(\w+)`", required)), optional
+                self.assertEqual(set(rows), reads | set(writes))
+                for name, (effect, required, _) in rows.items():
+                    self.assertIn(f"`{name}`", guide)
+                    if name in writes:
+                        self.assertEqual(effect, "命令·确认")
+                        self.assertEqual(required, {"confirmed", "requestId"} | writes[name])
+                    else:
+                        self.assertEqual(effect, "查询")
+                self.assertIn("`targetRevision`", rows["resident_task_start_checked"][2])
+                self.assertIn("`includePartitions`", rows["resident_task_status"][2])
+                self.assertEqual(rows["resident_task_request_get"][1], {"requestId", "action"})
+                self.assertIn("`taskId`", rows["resident_task_request_get"][2])
+                self.assertIn("parentId", package["skills/workspaces/SKILL.md"].decode())
+                notifications = package["skills/notifications/SKILL.md"].decode()
+                self.assertIn("sourceType=RESIDENT_TASK", notifications)
+                for event in ("FAILED", "EXIT_UNKNOWN", "RESTART_EXHAUSTED", "STALLED", "LAG_GROWTH"):
+                    self.assertIn(f"`RESIDENT_{event}`", notifications)
+                for topic in ("workspaces", "lineage", "kafka", "recovery", "scheduled-tasks", "overview"):
+                    self.assertIn("../resident-tasks/", package[f"skills/{topic}/SKILL.md"].decode())
+
+    def test_resident_python_example_needs_no_credentials_or_sdk_offline(self):
+        example = runpy.run_path(str(sync.SOURCE / "skills/resident-tasks/scripts/batch_example.py"))
+        example["self_test"]()
+        transform = example["transform_batch"]
+        self.assertEqual(transform([SimpleNamespace(value='{"items":["甲","乙"]}'.encode())]),
+                         [["甲".encode(), "乙".encode()]])
+        for invalid in (b"", b"{}", b'{"skip":"false"}', b'{"items":[1]}', b"\xff"):
+            with self.subTest(record=invalid), self.assertRaises(ValueError):
+                transform([SimpleNamespace(value=invalid)])
+
     def test_portal_access_only_exposes_confirmed_group_and_grant_changes(self):
         queries = {"portal_access_resolve", "portal_group_list", "portal_group_get",
                    "portal_access_get", "portal_access_preview"}
@@ -538,7 +602,8 @@ class KnowledgeReviewHookTest(unittest.TestCase):
                               "data_api_query_checked", "workspace_runs", "portal_access_resolve", "portal_group_list",
                               "portal_group_get", "portal_access_get", "portal_access_preview", "unknown_future_tool",
                               "lineage_resolve", "lineage_trace", "lineage_review", "lineage_changes_get",
-                              "lineage_change_preview"):
+                              "lineage_change_preview", "resident_task_status", "resident_run_log",
+                              "resident_task_request_get"):
                     self.assertIsNone(re.match(matcher, prefix + query), (plugin, event, query))
                 other = "prod-data-platform" if plugin.startswith("dev-") else "dev-data-platform"
                 self.assertIsNone(re.match(matcher, "mcp__" + other.replace("-", "_") + "__data_api_create"))
@@ -619,7 +684,8 @@ class KnowledgeReviewHookTest(unittest.TestCase):
                 self.assertEqual(self.invoke(plugin, self.event(plugin, tool)), {})
             self.assertEqual(self.invoke(plugin, self.stop()), {})
             for tool in ("lineage_change_apply_checked", "knowledge_patch", "data_api_cache_clear",
-                         "portal_access_patch", "user_create", "workspace_run_start", "scheduled_task_run_now"):
+                         "portal_access_patch", "user_create", "workspace_run_start", "scheduled_task_run_now",
+                         "resident_task_stop_checked", "resident_task_restart_checked"):
                 with self.subTest(plugin=plugin, tool=tool):
                     self.assertEqual(self.invoke(plugin, self.event(plugin, tool, turn=tool)), {})
                     reason = self.invoke(plugin, self.stop(turn=tool))["reason"]

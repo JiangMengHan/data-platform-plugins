@@ -15,6 +15,7 @@
 | 资源与工具 | 易误判的影响 |
 | --- | --- |
 | [工作空间](../../workspaces/SKILL.md) `workspace_delete`、`workspace_node_delete`、`workspace_run_files_delete`、`workspace_variable_delete` | 整空间删除、草稿子树删除、单次运行文件清理和变量删除的范围不同。私有保留区不提供通用撤销。 |
+| [常驻任务](../../resident-tasks/SKILL.md) `resident_task_delete_checked` | 查最新配置修订、当前运行和所有实例退出事实。停止不释放历史配置的工作空间引用。删除后释放相应引用，原运行及审计保留，不撤回外部写入，不提供原位恢复。 |
 | [运行环境](../../workspaces/SKILL.md) `environment_delete` | 会移除环境定义及其版本，先核对空间及发布版本引用。 |
 | [定时任务分组](../../scheduled-tasks/SKILL.md#分组与批量整理) `scheduled_task_group_delete` | 按修订删除空组。任务及运行保留，已删除任务恢复时进入未分组。 |
 | [定时任务](../../scheduled-tasks/SKILL.md) `scheduled_task_delete` | 需停用，保留历史和目标数据。仅部分保留导入或接口执行证据的已删除任务支持恢复。 |

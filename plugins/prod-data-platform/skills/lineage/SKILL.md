@@ -31,6 +31,7 @@ description: 线上：在数据开发平台查询字段血缘、追溯报表列�
 
 - 先查[报表](../reports/SKILL.md)实际发布配置与主绑定，按[接口](../apis/SKILL.md)版本读定义、前置参数、查询、字典、脚本和汇总。普通报表跟随当前接口，固定子引用保留原发布版。区别 RAW、FINAL、展示及合计。[定时导入](../scheduled-tasks/SKILL.md)取原始 SQL 列，记实际来源库和步骤。[数据 ETL](../data-etl/SKILL.md)的输出只到 Topic，继续核对 [Routine Load](../doris-imports/SKILL.md) 与路由。工作空间按发布和入口查脚本。字段身份和规则由 AI 逐跳判断，不能只据配置列表推断。不得为补图运行写接口、脚本或采集业务结果。
 - `lineage_change_preview` 提交 `reason` 及 `items`，最多 240 项、256 KiB。每项指定稳定 `id`（1–96 位字母数字与点、下划线、冒号、短横线）和 `revision`。新增填 0，修改填原修订并提供完整定义。每项只填 asset、field、rule、remove 之一。复用登记 ID，同批可以前向引用。版本、路径或规则身份变化时新建独立键，显式替换关联。移除用 `remove:true`，先核对关联，不能留下悬空引用。
+- [常驻任务](../resident-tasks/SKILL.md)按实际生效的配置修订定位工作空间和发布入口。资产用 `kind=workspace`、空间 ID、`binding=fixed`、发布版本 ID 和分段入口路径。不可把常驻任务编号填到 `task` 或 `etl` 资产。托管 Kafka 分别登记输入和输出 Topic，区分取值、过滤、拆分和条件依赖。候选修订不能代替正在运行的版本，删除任务也不自动授权移除历史关系。
 - [字段与规则示例](references/mapping.md)给出支持的类型。分清版本与批次。所有说明使用脱敏纯文本，不写秘密、SQL、脚本或结果原文。权限和证据不足时标缺口或待确认，不能编造版本。核对预览差异、受影响 ID、截断、范围及恢复方式。预览与已授权目标一致时继续提交，超出授权时列出具体差异并等待确认。
 - 事先生成并保存 32 位小写十六进制 `attemptId`。确定执行时，用 `lineage_change_apply_checked` 提交原 `token`、`attemptId` 与 `confirmed:true`。预览凭证有效五分钟，绑定本人 OAuth 连接、精确方案和血缘基线，一次使用，进程重启失效。成功后复查两个方向和变更批次。该命令只修改登记，不改变真实资源。
 - `lineage_changes_get` 按 id 查记录，按 batch 单独读取历史差异。撤销时以 `reason` 和 `revertBatch` 预览反向变更，不传 items。恢复会新增批次，不能覆盖后续变动。若有冲突，读取当前定义后重新拟定范围。

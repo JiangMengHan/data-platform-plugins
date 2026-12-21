@@ -32,6 +32,16 @@ description: 线上：在数据开发平台管理企业微信 Webhook 与邮件�
 
 ## 任务通知
 
+[工作空间常驻任务](../resident-tasks/SKILL.md)按配置中的 `channelId`、`channelRevision` 核对渠道。用 `notification_delivery_list` 传 `sourceType=RESIDENT_TASK`，`sourceId` 传任务 ID。可按下表的 `eventType` 过滤，再按投递记录里的原运行编号查实例和进度。投递成功只证明渠道已接受告警。常驻任务与下述定时任务使用各自的通知配置。
+
+| 常驻告警事件 | 核对内容 |
+|---|---|
+| `RESIDENT_FAILED` | 运行失败，查原运行和实例错误码 |
+| `RESIDENT_EXIT_UNKNOWN` | 未证实进程退出，保留原实例身份核对 |
+| `RESIDENT_RESTART_EXHAUSTED` | 达到自动恢复上限，核查连续失败的尝试和外部写入影响 |
+| `RESIDENT_STALLED` | 有积压却未持续提交，检查分区进度与最近提交时间 |
+| `RESIDENT_LAG_GROWTH` | 积压持续增长，对比输入增长与已提交位点的推进速度 |
+
 数据导入、接口执行、工作空间脚本的创建和更新工具接受：
 
 - `notifyMode`：`NONE`（默认，不通知）、`SUCCESS`、`FAILURE`、`ALWAYS`。

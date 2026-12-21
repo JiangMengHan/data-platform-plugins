@@ -8,6 +8,7 @@
 | [接口开放](../../open-api/SKILL.md) `open_api_change_apply_checked` | 用 `operation_attempt_get` 查原工具与原 attemptId。不得重放，密钥只能在网页签发。 |
 | [客户端报表权限](../../portal-access/SKILL.md) `portal_group_create`、`portal_group_patch`、`portal_group_delete`、`portal_access_patch` | 用 `operation_attempt_get` 查原命令和原 `attemptId`。核对权限组及用户权限只能辅助判断。令牌已消费或过期无法证明原操作结果，结果未知时不得重新预览后重发。 |
 | 工作空间、草稿节点、发布或恢复 | `workspace_request_get` 传原动作和 `requestId`。变量用 `workspace_variable_request_get`，运行、停止及运行文件删除用 `workspace_run_request_get`，后两者另需原 `workspaceId`。 |
+| [工作空间常驻任务](../../resident-tasks/SKILL.md#操作与原回执) | `resident_task_request_get` 传原 `requestId`、完整 `action`、原 `taskId`（创建时可省略）。按原 `runId` 另查 `resident_run_get`，核实实例与提交证据。 |
 | 定时任务、ETL、主机管理 | 分别用 `scheduled_task_request_get`（原完整动作和 `requestId`）、`data_etl_request_get` 或 `host_command_get`（原 `requestId`）。核对返回目标、动作和关联运行。 |
 | 定时导入 | 受理后查 `scheduled_task_run_get` 和 `scheduled_task_import_evidence`。按[失败诊断与对账](import-failures.md)查看全部批次、前后置接口和被跳过的来源。数据已齐无需补数，有缺口先列方案，获批后只补仍缺失的记录。 |
 | 接口执行任务 | 用 `scheduled_task_run_get`、`scheduled_task_api_steps` 按 `interruption` 和各步 `requestId`、`operationId` 定位中断点。列出已提交、未发送、无回执和已跳过的步骤。各步独立提交，失败不授权重跑。 |

@@ -21,6 +21,6 @@
 | `notification_channel_test` | 命令·确认 | 向渠道发送一条测试通知。requestId 为调用方生成的唯一 32 位小写十六进制编号，同时作为投递 ID；重复提交相同编号和内容只返回原投递与原操作编号，不会重复发送。 | `confirmed` `id` `requestId` | — |
 | `notification_channel_update` | 命令·确认 | 按当前 revision 完整替换通知字段，省略字段会使用零值；局部更新优先使用 notification_channel_patch。Webhook 更换须受保护输入。 | `confirmed` `id` `revision` `input` | `attemptId` `inputRef` |
 | `notification_delivery_get` | 查询 | 读取单条投递记录及安全消息正文。未取得回执的投递记失败，可能已送达，禁止自动重发。不含收件人地址明细。 | `id` | — |
-| `notification_delivery_list` | 查询 | 分页查询通知投递记录；可按状态、渠道类型、事件和日期筛选。不返回收件人地址明细。 | — | `channelType` `eventType` `from` `page` `pageSize` `sourceId` `sourceType` `status` `to` |
+| `notification_delivery_list` | 查询 | 分页查询通知投递记录，可按状态、渠道类型、事件、来源和日期筛选。常驻任务传 sourceType=RESIDENT_TASK 并按需指定 sourceId。不返回收件人地址明细。 | — | `channelType` `eventType` `from` `page` `pageSize` `sourceId` `sourceType` `status` `to` |
 | `notification_delivery_resend` | 命令·确认 | 先用新 requestId 预览，带回同一编号和 previewToken 重发失败的投递。缺少回执时可能已送达。原记录保留。企业微信重发使用渠道当前 Webhook 地址，可能造成重复消息，请先核对渠道侧记录。requestId 同时作为新投递 ID；重复提交相同编号和内容不会再次投递。 | `confirmed` `id` `requestId` `previewToken` | — |
 | `notification_delivery_resend_preview` | 查询 | 用原投递 id 和新 requestId 预览差异及人数，不返回地址。确认后重发须带回同一 requestId 和 previewToken。 | `id` `requestId` | — |

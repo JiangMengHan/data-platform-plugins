@@ -21,6 +21,8 @@ description: 测试服：通过数据开发平台查看 Kafka 集群、创建和
 
 使用平台部署配置的单个内部 Kafka 集群；无需在工具中填写 Kafka 地址、用户名或密码。先调用 `kafka_cluster_get` 或 `kafka_cluster_test`；`configured=false` 表示尚未配置，连接失败不是空集群。所有能力沿用当前平台管理员权限。本组工具不提供删除 Topic、修改已有 Topic 或重置位点。平台数据 ETL 使用独立技能，须先发现对应服务端工具；技能文件存在不代表该功能已开放。
 
+需要在工作空间长期运行 Python 消息转换时，按[常驻任务的 Kafka SDK](../resident-tasks/references/kafka.md)核对输入输出、首次起点、组身份与事务。托管 Kafka 和数据 ETL 分别管理，不能互换消费进度、重放命令或回执。采样结果不能证明事务已提交。
+
 ### 浏览和分段读取
 
 1. `kafka_topic_list` 和 `kafka_group_list` 按名称筛选、排序后切页。`page` 从 1 起，`pageSize` 默认 20、最大 100。第一响应保留 `total` 和 `catalogVersion`，续页保持筛选项及页长，传 `expectedCatalogVersion` 为初始版本。遇 `kafka_catalog_changed` 时放弃这轮拼接并刷新第一页。读取完毕再核对去重数量是否等于 `total`。
