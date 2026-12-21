@@ -25,7 +25,7 @@ Stream Load 的库表名须匹配 `^[A-Za-z_][A-Za-z0-9_]{0,63}$`，格式为 `c
 
 Routine Load 的 SQL 字符串和反引号标识符不能含反斜杠。此限制只针对受审查的 SQL 文本，不限制 Kafka 消息或 Stream Load 文件中的数据。遇到 `invalid_input` 时按 [Doris SQL 字段原因码](../doris-tables/references/sql-workflow.md)核对。
 
-直连 Kafka 时先核实 Topic 身份、分区、仍可读取的区间和各分区起点，不能假设会补读已有消息。用事务输出时还要核实下游是否按 `read_committed` 读取。按[从 Kafka 到 Doris 逐段核对](../data-etl/SKILL.md#从-kafka-核对到-doris)检查作业、批次和目标可见性，直连时跳过 ETL 段。`RUNNING` 和消费位点都不能证明业务行已写齐。
+直连 Kafka 时先核实 Topic 身份、分区、仍可读取的区间和各分区起点，不能假设会补读已有消息。用事务输出时还要核实下游是否按 `read_committed` 读取。按[从 Kafka 核对到 Doris](#从-kafka-核对到-doris)检查作业、批次和目标可见性。`RUNNING` 和消费位点都不能证明业务行已写齐。
 
 ### 暂停、恢复和停止
 
@@ -52,6 +52,13 @@ Routine Load 的 SQL 字符串和反引号标识符不能含反斜杠。此限�
 
 Routine Load 的动态多表范围固定在所选内部数据库，但具体表由消息选择，平台不提供目标表级白名单。显式删除语义仍被安全审查拒绝。参考文档解释 Doris 本身的行为，具体参数仍由目标版本判定。
 
+## 从 Kafka 核对到 Doris
+
+1. 用原发送回执核对 Topic 身份、分区、位置和保留范围。消息样本可能包含未提交或已中止的记录。
+2. 如有[托管 Kafka](../resident-tasks/references/kafka.md#核对进度与吞吐)转换，核实原运行、发布入口、配置修订和分区提交进度。输入可能被过滤或拆分，用业务键或来源坐标关联输出，不能跨 Topic 比较位置。直连时跳过转换核对。
+3. 用 `doris_routine_load_list` 和 `doris_routine_load_tasks` 核对作业、Topic、消费进度、事务和错误行数。再检查目标路由、过滤、时间窗与唯一键合并规则。按授权使用 `doris_sql_query` 查询必要的目标记录。
+4. 分开报告已接收、已提交和目标可见的证据。若发送回执为分区 2 的位置 `"105"`，输入组下一位置为 `"106"`，只能说明已提交的进度覆盖该位置。不能据此断言 Doris 已有对应业务行。存在缺口时先列证据和影响，禁止自动重发、改位点或重建作业。
+
 ## Stream Load：客户端文件或数据流
 
 大文件需区分“多个独立文件”和“同一操作的上传分片”。512 KiB 分片不能解除 128 MiB 单文件限制。先看[按完整记录切分和逐份核对](references/file-groups.md)，根据当前服务实际额度和 Doris 节点限额取较小值。
@@ -65,7 +72,7 @@ Routine Load 的动态多表范围固定在所选内部数据库，但具体表�
 4. 用 `doris_stream_load_get` 读取原操作。`doris_stream_connect_failed` 且 `effect=not_applied` 表示本次写入请求未发出，先检查节点和网络。原幂等键只关联原操作，不用于重新执行。`completed` 表示导入完成。`phase=failed` 且 `effect=applied` 说明有提交证据，`visibility=unconfirmed` 说明可见性未证实。稍后若 `visibility=visible`，按当前数据对账，原超时仍记为失败。旧服务的 `committed` 仅表示已提交。`failed` 应结合 `failureCode`、`effect` 及可用的加载与过滤计数说明。缺少计数不填零。`effect=unknown` 或 `label_conflict` 时，不能只看同名记录或空结果判断已写或未写。按原文件、摘要、目标和业务键只读对账，不重新提交。数据已齐则结束。有缺口按[补数决策](../recovery/references/import-failures.md#决定是否补数)先出方案，获批后只补仍缺失的记录。原操作记录和幂等键目前不自动删除。暂存过期后逻辑上不可上传，物理文件由后续新建操作的有界回收清理。
 5. 如需尽早释放暂存，向用户说明影响并确认后调用 `doris_stream_load_cleanup`。它会取消尚未发送的上传或清理已终结操作的暂存，保留原操作与幂等记录；已发出的请求不能通过清理撤销。清理后的未发送操作不能继续上传或提交，若需要导入须明确创建新的操作与幂等键。
 
-默认单文件 128 MiB、全局暂存额度 1 GiB、32 个已预留操作；每个服务实例分别最多 4 个原始上传、4 个分片写入和 2 个提交，过期时间 24 小时。部署可以调整，实际以服务器配置与错误为准。平台当前仅接受 ASCII 标识符及受控参数；网络需显式允许 Doris SQL 与发现的 FE/BE HTTP 节点。单节点 4.0.8-rc02、PLAINTEXT 的测试结果不代表 4.1、多节点或 TLS 已验收。
+默认单文件 128 MiB、全局暂存额度 1 GiB、32 个已预留操作，过期时间 24 小时。每个服务实例默认最多 4 个原始上传和 4 个分片写入，实际以服务器配置为准。手动提交由 API 按负载控制，繁忙时可能拒绝新提交。Worker 的导入批次等待数不能代表手动提交结果，已开始的提交不会因降载自动撤回。按原操作核实回执，不自动重发。平台当前仅接受 ASCII 标识符及受控参数；网络需显式允许 Doris SQL 与发现的 FE/BE HTTP 节点。单节点 4.0.8-rc02、PLAINTEXT 的测试结果不代表 4.1、多节点或 TLS 已验收。
 
 理解参数、时序和版本限制时读取 [Doris 导入参数与官方来源](references/import-parameters.md)。实际部署版本和官方当前 4.x 文档可能不同；当前共享测试为 4.0.8-rc02，不代表 4.1 已验证。
 

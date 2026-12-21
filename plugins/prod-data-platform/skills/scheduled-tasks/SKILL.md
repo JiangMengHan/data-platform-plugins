@@ -33,7 +33,7 @@ description: 线上：在数据开发平台配置数据通知、跨库对账、�
 
 先通过宿主发现 `scheduled_task_types` 和本次操作对应的 `scheduled_task_*` 工具，并以实际工具 schema 为准。数据通知、接口执行、工作空间脚本与数据导入使用不同的创建、更新和运行工具，共享任务启停及运行记录。若缺少相应工具，按连接排查流程核对服务端及插件版本。
 
-`scheduled_task_worker_status({})` 由管理员只读查询 Worker 的心跳、状态、各能力就绪情况和已登记活动运行数。`starting` / `draining` / `stopped` 可能暂时不受理新运行；结合 `online`、`heartbeatAt` 和对应运行记录判断，旧心跳不证明旧进程已停止，也不证明任务完成。多个导入运行共享有界的批次写入限额，额度被占用时等待，等待受运行上下文约束；已发送或结果未知的批次不自动重发。请求结果未知先按原请求 ID 核对，不盲目重发。
+`scheduled_task_worker_status({})` 由管理员只读查询 Worker 的心跳、状态、各能力就绪情况和已登记活动运行数。`starting` / `draining` / `stopped` 可能暂时不受理新运行；结合 `online`、`heartbeatAt` 和对应运行记录判断，旧心跳不证明旧进程已停止，也不证明任务完成。按[执行负载](../overview/SKILL.md#执行负载)核对等待与压力。导入批次的并发随 Worker 负载和目标连接的提交耗时、失败情况调整。提交前可能处于 `waiting_commit`，等待会受本次运行取消和超时约束。已发送或结果未知的批次不自动重发。请求结果未知先按原请求 ID 核对，不盲目重发。
 
 数据通知任务单独配置渠道。其他任务的运行通知默认关闭。只有用户在创建或更新时明确要求，才传 `notifyMode`（`SUCCESS` / `FAILURE` / `ALWAYS`）和 `notifyChannelIds`；`FAILURE` 仅按运行失败通知，主动取消不通知。投递结果单独查看。渠道先用 `notification_channel_list` 读取并确认启用；更新时使用 `scheduled_task_api_update_safe`、`scheduled_task_update_safe` 或 `scheduled_task_workspace_update_safe`：同时省略通知模式和渠道时保留当前配置，明确传 `notifyMode: NONE` 才关闭。通知渠道与投递核对见 `prod-data-platform-notifications`。
 
@@ -163,6 +163,6 @@ Doris Unique Key 默认整行更新。用户需要多路分别写同一张表的
 
 ## 执行时限、版本和进度
 
-- 接口执行和数据导入的新定义都可设置 `definition.runTimeoutSeconds`，默认 3600 秒，范围 1～86400 秒。每步按本步时限与整次剩余时间中较短者执行。计划时间决定业务日期，排队时间不占用执行预算。单步的 `timeoutSeconds` 对读取来源及写入接口默认 1800 秒，范围 1～1800 秒。导入首个来源写在 `definition.timeoutSeconds`，覆盖读、等额度和最后一批。前后查询最多 30 秒，忽略返回内容，零行也可成功。
+- 接口执行和数据导入的新定义都可设置 `definition.runTimeoutSeconds`，默认 3600 秒，范围 1～86400 秒。每步按本步时限与整次剩余时间中较短者执行。计划时间决定业务日期，开始执行前的排队时间不占用执行预算。单步的 `timeoutSeconds` 对读取来源及写入接口默认 1800 秒，范围 1～1800 秒。导入首个来源写在 `definition.timeoutSeconds`，覆盖读取、等待提交和最后一批。前后查询最多 30 秒，忽略返回内容，零行也可成功。
 - 新建、更新任务均绑定所确认的发布版本。计划触发因版本变化跳过时，查看 `dependency_changed` 和原任务。手动调用遇到 `data_api_revision_conflict` 时先核对所有步骤。比较 `scheduled_task_get`、接口契约、SQL 目标与参数差异，获准后使用相应的安全更新工具。原受理运行始终使用原快照。旧定义无整次时限字段时沿用原规则，更新时保留已配置的短时限并核对跟版差异。
 - `scheduled_task_run_get` 和运行列表的可选 `progress` 是 Worker 最近心跳观察。`index` 从 0 开始，`stage` 为阶段，`readRows` 是采样值，`committedBatches` 不代表已可见。按 `observedAt` 和 `deadline` 判断采样时效。缺失不代表已停止。使用步骤和批次证据核对终态，禁止重放未知结果。

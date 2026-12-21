@@ -32,7 +32,6 @@ GROUPS = {
     "apis": ["data_api_"],
     "reports": ["report_"],
     "data-exports": ["data_export_"],
-    "data-etl": ["data_etl_"],
     "resident-tasks": ["resident_task_", "resident_run_"],
     "scheduled-tasks": ["scheduled_task_"],
     "workspaces": ["environment_", "workspace_"],

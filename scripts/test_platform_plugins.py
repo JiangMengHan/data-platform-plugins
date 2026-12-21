@@ -32,7 +32,7 @@ RETIRED_RESOLUTION_TOOLS = {
     "scheduled_task_api_acknowledge", "scheduled_task_import_acknowledge",
     "scheduled_task_workspace_acknowledge", "scheduled_task_run_reconcile",
     "workspace_pending", "workspace_run_acknowledge", "workspace_reconcile",
-    "data_etl_run_reconcile", "native_read_lease_reconcile",
+    "native_read_lease_reconcile",
     "doris_stream_load_inspect", "doris_operation_inspect",
 }
 
@@ -144,7 +144,30 @@ class ContractTests(unittest.TestCase):
 
 
 class PluginEnvironmentTest(unittest.TestCase):
-    def test_resident_controls_and_receipts_are_independent_of_etl(self):
+    def test_execution_load_observation_and_waiting(self):
+        for plugin in sync.ENVIRONMENTS:
+            with self.subTest(plugin=plugin):
+                package = sync.generated_files(plugin)
+                overview = package["skills/overview/SKILL.md"].decode()
+                example = re.search(r'`(\{"sections":\[.*?\]\})`', overview)
+                self.assertIsNotNone(example)
+                self.assertEqual(json.loads(example.group(1)), {"sections": ["load", "current"]})
+                for field in ("host.state", "normal", "throttled", "paused", "unknown",
+                              "loads", "active", "waiting", "tasks"):
+                    self.assertIn(f"`{field}`", overview)
+                table = overview.split("## 执行负载", 1)[1].split("## 明细与时间窗", 1)[0]
+                keys = {key for line in table.splitlines() if line.startswith("| `")
+                        for key in re.findall(r"`(\w+)`", line.split("|")[1])}
+                self.assertEqual(keys, {"key", "scheduled", "workspace", "resident_task", "export",
+                                        "api_script", "worker_script", "import_commits"})
+                self.assertNotIn("`capacity`", overview)
+                self.assertNotIn("platform_overview_get", json.loads(package["hooks/command-tools.json"]))
+                kafka = package["skills/resident-tasks/references/kafka.md"].decode()
+                self.assertIn("`config.instances`", kafka)
+                self.assertIn("输入分区数", kafka)
+                self.assertNotIn("1–5 个实例", kafka)
+
+    def test_resident_controls_and_receipts(self):
         active = {"taskId", "expectedRevision", "expectedRunId"}
         target = {"taskId", "expectedRevision"}
         writes = {
@@ -166,7 +189,6 @@ class PluginEnvironmentTest(unittest.TestCase):
                 self.assertEqual({n for n in commands if n.startswith("resident_")}, set(writes))
                 self.assertEqual(lineage & set(writes),
                                  set(writes) - {"resident_task_restart_checked", "resident_task_stop_checked"})
-                self.assertTrue({"data_etl_task_create", "data_etl_task_patch"} <= commands & lineage)
                 guide = package["skills/resident-tasks/SKILL.md"].decode()
                 index = package["skills/resident-tasks/references/tools.md"].decode()
                 rows = {}
@@ -322,10 +344,10 @@ class PluginEnvironmentTest(unittest.TestCase):
                 self.assertNotIn("needs_verification", text)
                 commands = set(json.loads(files["hooks/command-tools.json"]))
                 for read in ("doris_operation_get", "doris_stream_load_get", "native_read_leases_page",
-                             "scheduled_task_run_get", "scheduled_task_import_evidence", "data_etl_run_batches"):
+                             "scheduled_task_run_get", "scheduled_task_import_evidence"):
                     self.assertIn("| `" + read + "` | 查询 |", text)
                     self.assertNotIn(read, commands)
-                for action in ("data_etl_run_replay", "notification_delivery_resend",
+                for action in ("notification_delivery_resend",
                                "scheduled_task_restore", "scheduled_task_run_now"):
                     self.assertIn(action, commands)
                 for entry in ("recovery", "scheduled-tasks", "overview", "task-planning"):
@@ -609,17 +631,17 @@ class KnowledgeReviewHookTest(unittest.TestCase):
                 self.assertIsNone(re.match(matcher, "mcp__" + other.replace("-", "_") + "__data_api_create"))
                 self.assertRegex(prefix + "sql_console_execute", matcher)
 
-    def test_local_file_hook_matches_supported_etl_and_workspace_writes(self):
+    def test_local_file_hook_matches_workspace_text_writes(self):
         for plugin in sync.ENVIRONMENTS:
             root = sync.ROOT / "plugins" / plugin
             config = json.loads((root / "hooks/hooks.json").read_text())
             group = next(group for group in config["hooks"]["PreToolUse"] if "local-file" in json.dumps(group))
             prefix = "mcp__" + plugin.replace("-", "_") + "__"
-            for tool in ("data_etl_task_create", "data_etl_task_patch", "workspace_node_create", "workspace_node_save"):
+            for tool in ("workspace_node_create", "workspace_node_save"):
                 self.assertRegex(prefix + tool, group["matcher"])
             for tool in (
-                "data_etl_task_delete",
-                "data_etl_task_list",
+                "resident_task_create",
+                "resident_task_update_checked",
                 "data_api_create",
                 "workspace_node_create_binary",
                 "workspace_node_save_binary",
@@ -627,7 +649,7 @@ class KnowledgeReviewHookTest(unittest.TestCase):
                 self.assertIsNone(re.match(group["matcher"], prefix + tool))
 
     def test_retired_tools_and_receipt_reads_leave_no_hook_state(self):
-        reads = {"scheduled_task_import_evidence", "data_etl_run_batches", "doris_operation_get"}
+        reads = {"scheduled_task_import_evidence", "doris_operation_get"}
         for plugin in sync.ENVIRONMENTS:
             for event in ("PreToolUse", "PostToolUse"):
                 for tool in sorted(RETIRED_RESOLUTION_TOOLS | reads):
@@ -698,7 +720,7 @@ class KnowledgeReviewHookTest(unittest.TestCase):
         for plugin in sync.ENVIRONMENTS:
             hooks = sync.ROOT / "plugins" / plugin / "hooks"
             triggers = json.loads((hooks / "lineage-tools.json").read_text())
-            self.assertTrue({"data_api_publish", "report_publish_compact", "data_etl_task_patch",
+            self.assertTrue({"data_api_publish", "report_publish_compact",
                              "scheduled_task_update_safe", "scheduled_task_api_create", "scheduled_task_workspace_create",
                              "workspace_node_save", "workspace_publish", "sql_console_execute", "doris_sql_execute",
                              "connection_update", "workspace_update",
@@ -793,18 +815,6 @@ class LocalFileInputHookTest(unittest.TestCase):
         env = dict(os.environ, PLUGIN_ROOT=str(root))
         return invoke_hook(root, event, "local-file", env)
 
-    def create_input(self, *, file=None, inline=None, confirmed=True):
-        config = {
-            "name": "task", "inputTopic": "in", "outputTopic": "out", "encoding": "UTF8",
-            "startPosition": "EARLIEST", "metadataMode": "PRESERVE",
-            "maxBatchMessages": 128, "batchWaitMs": 0,
-        }
-        if file is not None:
-            config["transformConfigFile"] = file
-        if inline is not None:
-            config["transformConfig"] = inline
-        return {"requestId": "a" * 32, "config": config, "confirmed": confirmed}
-
     def workspace_input(self, tool, *, file=None, inline=None, kind="file", confirmed=None):
         value = {
             "workspaceId": "a" * 32,
@@ -828,58 +838,12 @@ class LocalFileInputHookTest(unittest.TestCase):
             value["confirmed"] = confirmed
         return value
 
-    def test_expands_create_and_patch_and_removes_file_field(self):
-        mapping = 'root = this.raw\n# "中文" and quotes\n'
-        (self.workspace / "mapping.blobl").write_bytes(mapping.encode())
+    def test_local_files_require_workspace_text_writes(self):
         for plugin in sync.ENVIRONMENTS:
-            result = self.invoke(plugin, "data_etl_task_create", self.create_input(file="mapping.blobl"))
-            output = result["hookSpecificOutput"]
-            self.assertEqual(output["permissionDecision"], "allow")
-            self.assertEqual(output["updatedInput"]["config"]["transformConfig"], mapping)
-            self.assertNotIn("transformConfigFile", output["updatedInput"]["config"])
-            self.assertNotIn(mapping, output["permissionDecisionReason"])
-
-            patch = {
-                "id": "b" * 32, "revision": 1, "requestId": "c" * 32,
-                "patch": {"transformConfigFile": "mapping.blobl"}, "confirmed": True,
-            }
-            result = self.invoke(plugin, "data_etl_task_patch", patch)
-            updated = result["hookSpecificOutput"]["updatedInput"]["patch"]
-            self.assertEqual(updated["transformConfig"], mapping)
-            self.assertNotIn("transformConfigFile", updated)
-
-    def test_inline_unrelated_and_unconfirmed_inputs_are_not_expanded(self):
-        self.assertEqual(self.invoke("dev-data-platform", "data_etl_task_create", self.create_input(inline="root = this.raw")), {})
-        self.assertEqual(self.invoke("dev-data-platform", "data_etl_task_delete", {"id": "a" * 32}), {})
-        result = self.invoke("dev-data-platform", "data_etl_task_create", self.create_input(file="missing.blobl", confirmed=False))
-        self.assertEqual(result["hookSpecificOutput"]["permissionDecision"], "deny")
-        both = self.invoke("dev-data-platform", "data_etl_task_create", self.create_input(file="missing.blobl", inline="root = this.raw"))
-        self.assertEqual(both["hookSpecificOutput"]["permissionDecision"], "deny")
-
-    def test_rejects_absolute_outside_symlink_invalid_utf8_and_oversize(self):
-        outside = Path(self.temp.name) / "outside.blobl"
-        outside.write_text("root = this.raw", encoding="utf-8")
-        invalid = self.workspace / "invalid.blobl"
-        invalid.write_bytes(b"\xff")
-        oversized = self.workspace / "oversized.blobl"
-        oversized.write_bytes(b"x" * (512 * 1024 + 1))
-        empty = self.workspace / "empty.blobl"
-        empty.touch()
-        directory = self.workspace / "mapping-directory"
-        directory.mkdir()
-        for path in (outside, invalid, oversized, empty, directory, "../outside.blobl"):
-            result = self.invoke("dev-data-platform", "data_etl_task_create", self.create_input(file=str(path)))
-            self.assertEqual(result["hookSpecificOutput"]["permissionDecision"], "deny")
-        if hasattr(os, "symlink"):
-            target = self.workspace / "target.blobl"
-            target.write_text("root = this.raw", encoding="utf-8")
-            link = self.workspace / "link.blobl"
-            try:
-                link.symlink_to(target)
-            except OSError:
-                return
-            result = self.invoke("dev-data-platform", "data_etl_task_create", self.create_input(file="link.blobl"))
-            self.assertEqual(result["hookSpecificOutput"]["permissionDecision"], "deny")
+            for tool in ("workspace_node_create", "workspace_node_save"):
+                self.assertEqual(self.invoke(plugin, tool, self.workspace_input(tool, inline="print('sample')")), {})
+            for tool in ("workspace_node_create_binary", "resident_task_create", "future_tool"):
+                self.assertEqual(self.invoke(plugin, tool, {"contentFile": "missing.py"}), {})
 
     def test_expands_workspace_create_and_save_without_confirmation(self):
         content = "print('中文')\n# local file input\n"

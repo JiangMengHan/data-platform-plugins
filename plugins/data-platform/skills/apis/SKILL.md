@@ -18,6 +18,8 @@ description: 在数据开发平台开发查询接口、导入来源接口或写�
 
 查找工具、确认要求或必填参数时，按需查[本模块工具表](references/tools.md)。
 
+接口查询涉及脚本处理时，先按[执行负载](../overview/SKILL.md#执行负载)分开查看 API 与 Worker 的等待数。等待计入脚本预算。出现 `busy`、`execution_timeout` 或 `execution_cancelled` 时按原请求、执行阶段和回执核实，不能据此推定其他步骤或写入的结果。
+
 改名称或说明用 `data_api_update`，移动用 `data_api_move`，复制用 `data_api_copy`，启停用 `data_api_set_enabled`。逻辑变更走 `data_api_version_save`，核对 `report_api_impact` 的直接依赖和截断后再单独 `data_api_publish`。`data_api_version_latest` 与 `data_api_published_get` 可不同，按发布版本执行用 `data_api_query_checked`。JOIN 表达式先查 `data_api_expression_functions` 和 `data_api_expression_check`，不要套用 SQL 函数表。
 
 多项关联业务操作或单项高风险操作（含线上删除）先按[任务方案与高风险操作确认](../task-planning/SKILL.md)核对影响并取得明确认可。已批准的同一方案无需逐步重复确认。

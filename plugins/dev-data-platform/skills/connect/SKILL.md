@@ -27,7 +27,7 @@ description: 测试服：首次连接数据开发平台，或判断网页、插�
 
 追溯报表列来源、查询字段影响或在开发中主动维护关系，使用[数据血缘](../lineage/SKILL.md)。网页仅供查看。
 
-需要查看任务概览、容量或资源数量时，按[平台概览](../overview/SKILL.md)发现并使用服务实际提供的只读工具。
+需要查看任务概览、执行负载或资源数量时，按[平台概览](../overview/SKILL.md)发现并使用服务实际提供的只读工具。
 
 ## 核对环境和授权
 
@@ -40,7 +40,7 @@ description: 测试服：首次连接数据开发平台，或判断网页、插�
 
 工具失败时按 `isError` 及返回的 `code`、`effect`、可用请求/操作编号判断；`effect=unknown` 表示影响缺少证据。按[原操作索引](../recovery/references/commands.md)直接查原回执，不得重放。业务查询的精确 JSON 文本是权威结果，结构化结果仅在工具声明提供时使用。
 
-数据 ETL 的 `transformConfigFile` 和工作空间的 `contentFile` 本地文本输入依赖插件 `PreToolUse` 钩子。安装或更新后应在 Hooks 页面启用并信任对应钩子；这些文件字段返回 `local_file_input_unresolved` 时说明文件未在发送前展开，按连接排查资料处理并开启新会话，不能绕过平台读取本地路径。
+工作空间的 `contentFile` 本地文本输入依赖插件 `PreToolUse` 钩子。安装或更新后应在 Hooks 页面启用并信任对应钩子；该字段返回 `local_file_input_unresolved` 时说明文件未在发送前展开，按连接排查资料处理并开启新会话，不能绕过平台读取本地路径。
 
 支持可选 `attemptId` 的命令在调用前生成并保存 32 位小写十六进制随机编号。整次响应丢失时，用 `operation_attempt_get` 传原 `tool`、原 `attemptId` 和已知的可选 `resourceId` 查本人审计事实；`resourceId` 是审计结果绑定的资源，创建或复制后的目标尚未知时应省略，不能用复制源 ID 代替。若回执为 `unknown`、缺少唯一证据或服务不可用，说明具体缺失和已查范围，不能依据编号自动重放。该编号仅用于关联，不是幂等键；已有必填尝试编号的命令仍使用其领域专属核对工具，实际去重以具体工具声明为准。
 

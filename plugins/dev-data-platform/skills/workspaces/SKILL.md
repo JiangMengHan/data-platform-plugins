@@ -52,7 +52,7 @@ description: 测试服：在数据开发平台按工作空间树查找项目与�
 
 ## 按需维护
 
-- `workspace_limits` 读取实际容量。`environment_new_id` 只生成环境 ID，`environment_update` 按修订保存新版本，不安装依赖。`environment_version_get` 核实绑定的不可变版本。
+- `workspace_limits` 读取文件、空间存储、节点数和目录深度限制。查询运行和等待情况用[执行负载](../overview/SKILL.md#执行负载)，手动和定时运行均可能等待，不能因等待重复触发。`environment_new_id` 只生成环境 ID，`environment_update` 按修订保存新版本，不安装依赖。`environment_version_get` 核实绑定的不可变版本。
 - `workspace_create` 绑定已有环境版本。`workspace_get` 查草稿修订，`workspace_update` 按修订修改绑定或基本信息，`workspace_node_move` 移动或重命名。移动前核对受影响的入口和定时配置。
 - `workspace_version_get` 读发布清单，`workspace_version_file` 读发布文本。`workspace_run_files` 查看已退出运行的项目文件或空间共享数据的元信息。
 

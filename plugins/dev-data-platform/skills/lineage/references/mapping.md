@@ -17,6 +17,6 @@
 }
 ```
 
-- asset 的 kind 支持 table、view、topic、api、report、panel、etl、task、workspace、load、external。平台内 table/view 用连接 ID 和语义修订字符串及 current，path 至少分库、表，按实际补 catalog 和 schema。report、panel、api 使用资源 ID、已发布版本 ID 和 current 或 fixed。task 用当前配置版本 ID，etl 用当前修订字符串，均为 current。workspace 用 fixed、已发布版本 ID 和分段入口。确实在平台外的 table、view、topic、load、external 使用 external 和明确路径、契约版本，不能用来绕过版本检查。
+- asset 的 kind 支持 table、view、topic、api、report、panel、task、workspace、load、external。平台内 table/view 用连接 ID 和语义修订字符串及 current，path 至少分库、表，按实际补 catalog 和 schema。report、panel、api 使用资源 ID、已发布版本 ID 和 current 或 fixed。task 用当前配置版本 ID 和 current。workspace 用 fixed、已发布版本 ID 和分段入口。确实在平台外的 table、view、topic、load、external 使用 external 和明确路径、契约版本，不能用来绕过版本检查。
 - field 的 stage 可用 column、message、parameter、raw、intermediate、final、summary、display、rowset、constant。已发布接口单列 FINAL 使用 `["amount"]`。报表表格列显式登记为 display，路径形如 `["main","table","net_yuan"]`，图表加图表 ID 和轴或系列。路径中含点号的名称保持单独一段。boundary 用 source、generated、outside、gap 或 derived。除 derived 外都要有 evidence。可写 unit 和 dataType。
 - rule 的 owner 指处理者资产，step 标识步骤，可选 branch 区分多个写入分支。每条规则只有一个输出，必须为 derived 或 gap。inputs 按顺序提供 1 到 64 个输入，role 可为 value、filter、join、group、order、dedup、branch、parameter、route。计算的操作数用 operand 明确，COUNT(*) 用行集。按需补 condition、grain 和 zone。status 只能用 verified、partial 或 pending。无依据时登记缺口，不能写 verified。

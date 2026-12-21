@@ -19,7 +19,6 @@
 | [运行环境](../../workspaces/SKILL.md) `environment_delete` | 会移除环境定义及其版本，先核对空间及发布版本引用。 |
 | [定时任务分组](../../scheduled-tasks/SKILL.md#分组与批量整理) `scheduled_task_group_delete` | 按修订删除空组。任务及运行保留，已删除任务恢复时进入未分组。 |
 | [定时任务](../../scheduled-tasks/SKILL.md) `scheduled_task_delete` | 需停用，保留历史和目标数据。仅部分保留导入或接口执行证据的已删除任务支持恢复。 |
-| [数据 ETL](../../data-etl/SKILL.md) `data_etl_task_delete` | 需确认已停止、执行者退出且无实际运行占用。保留运行和 Kafka 资源。 |
 | [Doris 定时作业](../../doris-scheduled-jobs/SKILL.md) `doris_scheduled_job_drop` | 集群级作业删除不可逆。另注意 [Routine Load](../../doris-imports/SKILL.md) 的 `STOP` 永久终止作业。 |
 | [接口](../../apis/references/management.md) `data_api_archive`、[报表和面板](../../reports/references/workflows.md) `report_archive` | 归档会停用并保留历史。不能承诺可以取消归档。 |
 | `data_api_folder_delete`、`report_folder_delete`、`knowledge_folder_delete` | 只删空目录。默认报表目录受保护，归档知识仍占目录。不代移或代删内容。 |

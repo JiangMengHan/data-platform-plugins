@@ -19,71 +19,44 @@ func deny(reason string) object {
 }
 
 func expandFile(e event) object {
-	if e.Kind != "PreToolUse" {
-		return object{}
-	}
-	var parentKey string
-	switch e.Tool {
-	case "data_etl_task_create":
-		parentKey = "config"
-	case "data_etl_task_patch":
-		parentKey = "patch"
-	case "workspace_node_create", "workspace_node_save":
-	default:
+	if e.Kind != "PreToolUse" || (e.Tool != "workspace_node_create" && e.Tool != "workspace_node_save") {
 		return object{}
 	}
 	input, err := decodeInput(e.Input)
 	if err != nil || input == nil {
 		return deny("工具参数不是对象，无法展开本地文件")
 	}
-	parent := input
-	source, target, label, limit := "contentFile", "content", "工作空间文件", 10<<20
-	if parentKey != "" {
-		parent, _ = input[parentKey].(object)
-		if parent == nil {
-			return deny("配置参数不是对象，无法展开本地文件")
-		}
-		source, target, label, limit = "transformConfigFile", "transformConfig", "ETL 映射", 512<<10
-	}
-	if parent[source] == nil {
+	if input["contentFile"] == nil {
 		return object{}
 	}
-	path, ok := parent[source].(string)
+	path, ok := input["contentFile"].(string)
 	if !ok {
-		return deny(source + " 必须是字符串")
+		return deny("contentFile 必须是字符串")
 	}
-	if _, exists := parent[target]; exists {
-		return deny(source + " 与 " + target + " 不能同时提供")
+	if _, exists := input["content"]; exists {
+		return deny("contentFile 与 content 不能同时提供")
 	}
-	if parentKey != "" && input["confirmed"] != true {
-		return deny("展开本地文件前必须已获得操作确认并传 confirmed:true")
-	}
-	if parent["kind"] == "directory" {
+	if input["kind"] == "directory" {
 		return deny("目录不能使用 contentFile")
 	}
 	path = strings.TrimSpace(path)
-	content, err := readText(e.CWD, path, limit)
+	content, err := readText(e.CWD, path, 10<<20)
 	if err != nil {
-		return deny("本地" + label + "未展开，" + err.Error())
+		return deny("本地工作空间文件未展开，" + err.Error())
 	}
-	if parentKey != "" && content == "" {
-		return deny("ETL 映射文件不能为空")
-	}
-	parent[target] = content
-	delete(parent, source)
-	if parentKey == "" {
-		// Include the minimal tools/call envelope and escaping, as in the actual output.
-		request := object{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": object{"name": e.Tool, "arguments": input}}
-		var buf bytes.Buffer
-		enc := json.NewEncoder(&buf)
-		enc.SetEscapeHTML(false)
-		if enc.Encode(request) != nil || buf.Len()-1 > 16<<20 {
-			return deny("文本展开后的 JSON 请求超过默认上限 16 MiB。请核对大小，必要时使用现有 Base64 文件入口。")
-		}
+	input["content"] = content
+	delete(input, "contentFile")
+	// Include the minimal tools/call envelope and escaping, as in the actual output.
+	request := object{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": object{"name": e.Tool, "arguments": input}}
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if enc.Encode(request) != nil || buf.Len()-1 > 16<<20 {
+		return deny("文本展开后的 JSON 请求超过默认上限 16 MiB。请核对大小，必要时使用现有 Base64 文件入口。")
 	}
 	return object{"hookSpecificOutput": object{
 		"hookEventName": "PreToolUse", "permissionDecision": "allow",
-		"permissionDecisionReason": fmt.Sprintf("已从工作区文件 %s 展开%s（%d 字节）", filepath.ToSlash(filepath.Clean(path)), label, len(content)),
+		"permissionDecisionReason": fmt.Sprintf("已从工作区文件 %s 展开工作空间文件（%d 字节）", filepath.ToSlash(filepath.Clean(path)), len(content)),
 		"updatedInput":             input,
 	}}
 }

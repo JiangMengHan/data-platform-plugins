@@ -28,9 +28,6 @@ backend/internal/modules/dataapi/query_observation.go
 backend/internal/modules/dataapi/query_runtime.go
 backend/internal/modules/dataapi/query_scope.go
 backend/internal/modules/dataapi/sql_workbench.go
-backend/internal/modules/dataetl/preview.go
-backend/internal/modules/dataetl/replay.go
-backend/internal/modules/dataetl/service.go
 backend/internal/modules/dataexport/adapters/mysql/repository.go
 backend/internal/modules/dataexport/service.go
 backend/internal/modules/dataexport/worker.go
@@ -82,7 +79,6 @@ backend/internal/modules/lineage/versions.go
 backend/internal/modules/connection/lineage_versions.go
 backend/internal/modules/dataapi/lineage_fields.go
 backend/internal/modules/dataapi/lineage_versions.go
-backend/internal/modules/dataetl/lineage_versions.go
 backend/internal/modules/report/lineage_fields.go
 backend/internal/modules/report/lineage_versions.go
 backend/internal/modules/scheduledtasks/lineage_versions.go
@@ -111,7 +107,6 @@ backend/internal/modules/scheduledtasks/execution.go
 backend/internal/modules/scheduledtasks/import_evidence.go
 backend/internal/modules/notification/resend_preview.go
 backend/internal/modules/workspace/reconcile.go
-backend/internal/modules/dataetl/runtime.go
 backend/internal/modules/residenttasks/model.go
 backend/internal/modules/residenttasks/validation.go
 backend/internal/modules/residenttasks/errors.go
@@ -136,3 +131,14 @@ backend/internal/runtime/residentstream/platform_stream.py
 backend/internal/runtime/residentstream/protocol.go
 backend/internal/transport/mcp/resident_tasks.go
 backend/internal/transport/mcp/notifications.go
+backend/internal/modules/overview/load.go
+backend/internal/modules/scheduledtasks/worker_health.go
+backend/internal/modules/connection/import_admission.go
+backend/internal/modules/dataapi/script_admission.go
+backend/internal/runtime/residentsupervisor/reconcile.go
+backend/internal/runtime/script/host.go
+backend/internal/shared/loadctrl/load.go
+backend/internal/shared/loadctrl/gate.go
+backend/internal/shared/runtimeobs/runtime.go
+backend/internal/modules/dataexport/budget.go
+backend/internal/shared/residentoffsets/offsets.go

@@ -17,7 +17,7 @@
 | 查谁能看报表或面板、维护权限组、给客户端用户授权或撤权 | [客户端报表权限](plugins/data-platform/skills/portal-access/SKILL.md)仅供管理端超级管理员使用。客户端账号在管理端网页维护。 |
 | 管理外部接口授权、下载 Markdown 文档 | [接口开放](plugins/data-platform/skills/open-api/SKILL.md)，仅超级管理员。密钥签发和轮换在管理端完成。 |
 | 查询报表列来源、评估影响、维护字段映射 | [数据血缘](plugins/data-platform/skills/lineage/SKILL.md)。网页只读，插件按授权预览和提交。 |
-| 处理文件、消息、流式入仓 | [Doris 导入](plugins/data-platform/skills/doris-imports/SKILL.md)、[Kafka](plugins/data-platform/skills/kafka/SKILL.md)、[数据 ETL](plugins/data-platform/skills/data-etl/SKILL.md) |
+| 处理文件、消息、流式入仓 | [Doris 导入](plugins/data-platform/skills/doris-imports/SKILL.md)、[Kafka](plugins/data-platform/skills/kafka/SKILL.md)、[托管 Kafka](plugins/data-platform/skills/resident-tasks/references/kafka.md) |
 | 在工作空间内编写代码、运行一次或持续运行 | [工作空间树与发布版本](plugins/data-platform/skills/workspaces/SKILL.md)、[常驻任务与 Kafka 批处理](plugins/data-platform/skills/resident-tasks/SKILL.md) |
 | 判断权限、诊断故障或核对原操作 | [连接与身份](plugins/data-platform/skills/connect/SKILL.md)、[概览](plugins/data-platform/skills/overview/SKILL.md)、[恢复与回执](plugins/data-platform/skills/recovery/SKILL.md) |
 
@@ -67,7 +67,7 @@ codex plugin add dev-data-platform@data-platform-private
 
 插件包含 `PreToolUse`、`PostToolUse` 和 `Stop` 钩子：本轮调用或尝试调用平台登记为 `Command` 的 MCP 工具后，在结束前要求 AI 按知识技能复核是否有值得保存的业务逻辑；仅调用 `Query` 工具不会触发。前置标记用于覆盖宿主不会触发 `PostToolUse` 的失败调用，不能把失败或拒绝视为成功。混合读写的 `sql_console_execute` 按平台的 `Command` 分类处理。钩子按环境和会话轮次隔离，状态只包含无内容的标记，不保存对话、工具参数或结果。未登记的新工具不会触发，平台工具分类变化时需同步命令列表。
 
-[血缘复核名单](plugins/data-platform/hooks/lineage-tools.json)是命令名单的子集。接口和报表的创建、版本保存与发布，ETL、定时导入、定时写入、脚本及相关 Doris 对象的变更会在同一次提醒中加入[字段血缘复核](plugins/data-platform/skills/lineage/SKILL.md)。通用 SQL 工具也可能改变结构，因此先按本轮实际操作判断。只读 SQL、仅改说明或未生效的操作不据此登记血缘。单独提交血缘、维护知识、管理权限、清理缓存或触发既有任务只复核业务知识。混合操作保留血缘提醒。
+[血缘复核名单](plugins/data-platform/hooks/lineage-tools.json)是命令名单的子集。接口和报表的创建、版本保存与发布，定时导入、定时写入、脚本及相关 Doris 对象的变更会在同一次提醒中加入[字段血缘复核](plugins/data-platform/skills/lineage/SKILL.md)。通用 SQL 工具也可能改变结构，因此先按本轮实际操作判断。只读 SQL、仅改说明或未生效的操作不据此登记血缘。单独提交血缘、维护知识、管理权限、清理缓存或触发既有任务只复核业务知识。混合操作保留血缘提醒。
 
 常驻任务的创建、配置更新、删除和切换版本会提示复核血缘。启动可指定历史修订，因此也触发复核。仅运行已有版本且字段、规则与绑定均无变化时无需写入。停止和原版本重启只复核业务知识。
 
@@ -75,10 +75,7 @@ codex plugin add dev-data-platform@data-platform-private
 
 ### 本地文件展开
 
-插件的 `PreToolUse` 钩子还支持两类受控本地文本文件输入：
-
-- 数据 ETL 创建和更新可用 `transformConfigFile` 传当前工作区内相对路径，代替整段内联 `transformConfig`。两个字段必须二选一；操作须已带 `confirmed:true`，文件限制为 512 KiB。
-- 工作空间可用 `contentFile` 创建或保存单个 UTF-8 文本文件，代替内联 `content`。两个字段必须二选一；草稿写入不要求 `confirmed`，允许空文件，单个文件最多 10 MiB，实际还受工作空间可用容量和整个请求的 JSON 编码大小限制。
+插件的 `PreToolUse` 钩子仅在创建或保存工作空间文本文件时支持本地展开。工作空间可用 `contentFile` 创建或保存单个 UTF-8 文本文件，代替内联 `content`。两个字段必须二选一；草稿写入不要求 `confirmed`，允许空文件，单个文件最多 10 MiB，实际还受工作空间可用容量和整个请求的 JSON 编码大小限制。
 
 钩子只读取普通文件，拒绝绝对路径、工作区越界、符号链接、无效 UTF-8、NUL 字节和超限文件，并在 MCP 请求发送前把正文写入对应内联字段、删除文件字段。目录、二进制文件、批量文件和 ZIP 不使用此入口。这样正文不会作为模型生成的工具参数进入模型上下文；但正文仍会经过本地 MCP 传输和网络发送到平台，不应将文件当作秘密载体。文件无效时钩子拒绝调用。若宿主跳过钩子，平台会拒绝未展开的文件字段。
 

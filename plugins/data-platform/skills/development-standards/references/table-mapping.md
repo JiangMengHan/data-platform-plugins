@@ -9,7 +9,7 @@
 | 一个执行库内能完成筛选、汇总和写入 | [SQL_EXECUTE](../../apis/references/write-commands.md)，定时调用用 API_EXECUTE | 显式列出 INSERT 目标列，按 SELECT 表达式的**位置**逐项对应。核对源和目标、聚合粒度、参数及重复执行结果。UPDATE、DELETE 另核实命中范围。 |
 | 平台要把查询的原始行搬到已有表 | [SQL_QUERY 与 DATA_IMPORT](../../apis/references/import-source.md) | 按**原始输出列名**精确匹配可写目标列，大小写一致。可能不同序，不允许同名或仅大小写不同的重复列。程序生成的观察列按专门规则处理。Doris Unique Key 默认整行，分来源写不同字段先核对[部分列更新](../../scheduled-tasks/references/import-checks.md#部分列更新)。 |
 | Doris 自己调度周期写入 | [Doris Job](../../doris-scheduled-jobs/SKILL.md) | 从 Doris 侧核实可读来源、内部目标、显式列顺序、会话时区和原生任务限制。 |
-| 本地文件或 Kafka 消息入仓 | [Stream Load 或 Routine Load](../../doris-imports/SKILL.md) | 把原始表替换为文件字段、消息格式及映射后的每一种输出。按真实导入参数核对 CSV 列序、JSON 路径、空值和目标。需要转消息时另查 [ETL](../../data-etl/SKILL.md)。 |
+| 本地文件或 Kafka 消息入仓 | [Stream Load 或 Routine Load](../../doris-imports/SKILL.md) | 把原始表替换为文件字段、消息格式及映射后的每一种输出。按真实导入参数核对 CSV 列序、JSON 路径、空值和目标。需要转消息时另查 [托管 Kafka](../../resident-tasks/references/kafka.md)。 |
 | 只查询、展示或交付文件 | [查询、报表与导出](decision-guide.md) | 核对结果字段、筛选、权限和文件格式，无需为了查询创建落地表。 |
 
 ## 对照源表、实际输出和目标表
