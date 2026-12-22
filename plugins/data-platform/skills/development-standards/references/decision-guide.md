@@ -27,7 +27,6 @@ AI 在开发时主动读元数据、比较字段、确定业务键和窗口、�
 | 纯 Doris 定时 INSERT | [Doris Job](../../doris-scheduled-jobs/SKILL.md) | 仅在 Doris 端完成且调度表达能力匹配时使用。核对 Job 和实际 Task 状态，勿同时再挂一次平台定时任务。 |
 | 一批文件进 Doris | [Stream Load](../../doris-imports/SKILL.md) | 确认文件格式、总字节、摘要、分片、目标、过滤容忍度和标签。上传完成、提交成功、数据可见分开核对。 |
 | 对外接口授权与文档 | [接口开放](../../open-api/SKILL.md) | 超级管理员按调用方维护，文档仅 Markdown。 |
-| 字段来源、影响范围、补录与修正关系 | [数据血缘](../../lineage/SKILL.md) | 区分取值与条件。开发时主动查重、创建和更新，按已授权范围提交并双向复查。 |
 | Kafka 持续入仓 | [Kafka](../../kafka/SKILL.md)、[托管 Kafka](../../resident-tasks/references/kafka.md)、[Routine Load](../../doris-imports/SKILL.md) | 能直接消费的格式可直接导入。要转换消息时先用合成样本离线验证 Python 转换，再按授权从发布版本创建和启动常驻任务。分开核对分区位点、过滤、积压、重复和下游可见性。 |
 | 持续运行工作空间程序或批量处理 Kafka 消息 | [常驻任务](../../resident-tasks/SKILL.md)、[Python SDK](../../resident-tasks/references/kafka.md) | 引用工作空间发布版。核对当前运行修订、资源、入口、网络和退出策略。托管模式确认首次起点、事务及下游去重，不借用其他任务的消费组和进度。 |
 | 复杂算法、外部协议、文件加工 | [工作空间](../../workspaces/SKILL.md) | 固定运行环境和发布版本，明确文件、凭据与网络范围。为每次写入设计业务去重键、进度记录和失败恢复。脚本不自动继承平台数据库会话设置。 |

@@ -20,11 +20,6 @@ func writeFixture(t *testing.T, dir, name, contents string) {
 }
 
 func TestConcurrentStop(t *testing.T) {
-	t.Run("legacy", func(t *testing.T) { concurrentStop(t, false) })
-	t.Run("combined", func(t *testing.T) { concurrentStop(t, true) })
-}
-
-func concurrentStop(t *testing.T, lineage bool) {
 	data := t.TempDir()
 	dir := filepath.Join(data, "knowledge-review")
 	if err := os.Mkdir(dir, 0700); err != nil {
@@ -33,9 +28,6 @@ func concurrentStop(t *testing.T, lineage bool) {
 	// Marker created by the previous implementation for this ASCII session/turn.
 	const key = "e6a2dc1fec425aea5777394607f9feb76b835571991b9edf6d35fed44b73ae92"
 	writeFixture(t, dir, key+".pending", "")
-	if lineage {
-		writeFixture(t, dir, key+".lineage", "")
-	}
 	var blocked atomic.Int32
 	var wg sync.WaitGroup
 	for range 12 {
@@ -45,7 +37,7 @@ func concurrentStop(t *testing.T, lineage bool) {
 				t.Error(err)
 			}
 			if r["decision"] == "block" {
-				if strings.Contains(r["reason"].(string), "dev-data-platform-lineage") != lineage {
+				if !strings.Contains(r["reason"].(string), "dev-data-platform-business-knowledge") {
 					t.Error("wrong review scope")
 				}
 				blocked.Add(1)
@@ -73,7 +65,7 @@ func TestHourlySweep(t *testing.T) {
 	sweep(now)
 	key := strings.Repeat("a", 64)
 	old := now.Add(-26 * time.Hour)
-	for _, name := range []string{key + ".lineage", key + ".reviewed", ".sweep-2000010101", "other.lineage", key + ".pending"} {
+	for _, name := range []string{key + ".reviewed", ".sweep-2000010101", "other.pending", key + ".pending"} {
 		body := ""
 		if strings.HasSuffix(name, ".pending") {
 			body = "not an empty marker"
@@ -84,16 +76,16 @@ func TestHourlySweep(t *testing.T) {
 		}
 	}
 	sweep(now.Add(time.Minute))
-	if _, err := os.Stat(filepath.Join(dir, key+".lineage")); err != nil {
+	if _, err := os.Stat(filepath.Join(dir, key+".reviewed")); err != nil {
 		t.Fatal("unexpected second sweep within hour")
 	}
 	sweep(now.Add(time.Hour))
-	for _, name := range []string{key + ".lineage", key + ".reviewed", ".sweep-2000010101"} {
+	for _, name := range []string{key + ".reviewed", ".sweep-2000010101"} {
 		if _, err := os.Stat(filepath.Join(dir, name)); !os.IsNotExist(err) {
 			t.Errorf("expired marker remains: %s", name)
 		}
 	}
-	for _, name := range []string{"other.lineage", key + ".pending"} {
+	for _, name := range []string{"other.pending", key + ".pending"} {
 		if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
 			t.Error(err)
 		}

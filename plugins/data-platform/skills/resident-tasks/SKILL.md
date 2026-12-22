@@ -18,7 +18,7 @@ description: 管理持续运行的工作空间发布版，创建、修改、启�
 
 ## 开发和保存
 
-先按[开发规范](../development-standards/SKILL.md)和[业务知识](../knowledge/SKILL.md)核实项目与口径。按[方案与确认](../task-planning/SKILL.md)明确环境、版本、运行方式、资源、网络、连接、自动恢复、告警对象以及外部读写影响。涉及字段或版本绑定时，将[血缘](../lineage/SKILL.md)纳入同一方案。获批范围内无需逐步重复确认。
+先按[开发规范](../development-standards/SKILL.md)和[业务知识](../knowledge/SKILL.md)核实项目与口径。按[方案与确认](../task-planning/SKILL.md)明确环境、版本、运行方式、资源、网络、连接、自动恢复、告警对象以及外部读写影响。获批范围内无需逐步重复确认。
 
 - 在工作空间根下维护代码。用 `workspace_versions` 找到已发布的版本，再用 `workspace_context` 显式传 `workspaceId` 和 `versionId` 核对入口、环境和依赖。发布、配置保存、启动、换版分别执行。草稿中的重命名不会改写已发布的入口。
 - 创建和更新均传**完整** `config`。核对 `name`、`workspaceId`、`workspaceVersionId`、`entryPath`、`arguments`、`connectionScope`、`networkMode`。参数最多 32 项，每项最多 2048 字节，无参数传 `[]`。入参及日志不放秘密。无连接时显式传 `[]`，需连接时逐一绑定已核实的直连 `id` 和 `runtimeGeneration`，最多 100 项。网络按授权选择 `none` 或 `shared`。空间变量独立于发布版本，更新变量后不能推定现有进程已读取新值。
@@ -52,7 +52,7 @@ description: 管理持续运行的工作空间发布版，创建、修改、启�
 | `resident_task_switch_checked` | `targetRevision` 必传，指定与运行中修订不同的配置。分别核实旧实例退出和目标版本启动 | `resident_task.switch` |
 | `resident_task_delete_checked` | 先核对停止或失败、无当前运行、依赖与恢复范围。移出活动列表后仍可按原 ID 查询配置历史和运行，不能撤销外部写入 | `resident_task.delete` |
 
-命令回执只证明相应操作受理或保存。重启和切换回执中的 `runId` 指向待排空的原运行。核实其每个实例的 `exitConfirmed`，再查任务新的 `currentRunId`、`activeRevision` 和业务进度。改回历史代码也不会撤销已完成的写入或自动回拨位点。涉及加工或绑定变化时，以实际生效的工作空间发布版和入口查重、预览、按授权登记并双向复查。只执行已有配置且血缘无变化时不写入。
+命令回执只证明相应操作受理或保存。重启和切换回执中的 `runId` 指向待排空的原运行。核实其每个实例的 `exitConfirmed`，再查任务新的 `currentRunId`、`activeRevision` 和业务进度。改回历史代码也不会撤销已完成的写入或自动回拨位点。
 
 未收到回执、超时或结果未知时，本人通过原 MCP 来源调用 `resident_task_request_get`，传原 `requestId`、原 `action` 和 `taskId`（创建时可省略任务 ID）。网页操作在网页核对。核对返回的目标、修订、运行和操作编号。无记录仍未知，不换号重提，不以列表缺项判断删除成功。
 

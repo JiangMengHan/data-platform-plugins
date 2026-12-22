@@ -16,7 +16,6 @@
 | 查询、发布接口、报表或下载明细 | [SQL 入口差异](plugins/data-platform/skills/apis/references/sql-paths.md)、[报表](plugins/data-platform/skills/reports/SKILL.md)、[后台导出](plugins/data-platform/skills/data-exports/SKILL.md) |
 | 查谁能看报表或面板、维护权限组、给客户端用户授权或撤权 | [客户端报表权限](plugins/data-platform/skills/portal-access/SKILL.md)仅供管理端超级管理员使用。客户端账号在管理端网页维护。 |
 | 管理外部接口授权、下载 Markdown 文档 | [接口开放](plugins/data-platform/skills/open-api/SKILL.md)，仅超级管理员。密钥签发和轮换在管理端完成。 |
-| 查询报表列来源、评估影响、维护字段映射 | [数据血缘](plugins/data-platform/skills/lineage/SKILL.md)。网页只读，插件按授权预览和提交。 |
 | 处理文件、消息、流式入仓 | [Doris 导入](plugins/data-platform/skills/doris-imports/SKILL.md)、[Kafka](plugins/data-platform/skills/kafka/SKILL.md)、[托管 Kafka](plugins/data-platform/skills/resident-tasks/references/kafka.md) |
 | 在工作空间内编写代码、运行一次或持续运行 | [工作空间树与发布版本](plugins/data-platform/skills/workspaces/SKILL.md)、[常驻任务与 Kafka 批处理](plugins/data-platform/skills/resident-tasks/SKILL.md) |
 | 判断权限、诊断故障或核对原操作 | [连接与身份](plugins/data-platform/skills/connect/SKILL.md)、[概览](plugins/data-platform/skills/overview/SKILL.md)、[恢复与回执](plugins/data-platform/skills/recovery/SKILL.md) |
@@ -63,15 +62,11 @@ codex plugin add dev-data-platform@data-platform-private
 
 安装或更新后，在 Codex 的 Hooks 页面重新审核并信任对应环境的四条钩子，再开启新会话。仅在列表中看到钩子不能确认它已执行。若仍看到 `py -3`，请核对实际安装的插件版本。启动失败时检查对应程序是否完整、是否允许执行及启动命令是否可用，不需要更改系统脚本执行策略。钩子不扩大平台权限。
 
-### 业务知识复核与主动维护血缘
+### 业务知识复核
 
 插件包含 `PreToolUse`、`PostToolUse` 和 `Stop` 钩子：本轮调用或尝试调用平台登记为 `Command` 的 MCP 工具后，在结束前要求 AI 按知识技能复核是否有值得保存的业务逻辑；仅调用 `Query` 工具不会触发。前置标记用于覆盖宿主不会触发 `PostToolUse` 的失败调用，不能把失败或拒绝视为成功。混合读写的 `sql_console_execute` 按平台的 `Command` 分类处理。钩子按环境和会话轮次隔离，状态只包含无内容的标记，不保存对话、工具参数或结果。未登记的新工具不会触发，平台工具分类变化时需同步命令列表。
 
-[血缘复核名单](plugins/data-platform/hooks/lineage-tools.json)是命令名单的子集。接口和报表的创建、版本保存与发布，定时导入、定时写入、脚本及相关 Doris 对象的变更会在同一次提醒中加入[字段血缘复核](plugins/data-platform/skills/lineage/SKILL.md)。通用 SQL 工具也可能改变结构，因此先按本轮实际操作判断。只读 SQL、仅改说明或未生效的操作不据此登记血缘。单独提交血缘、维护知识、管理权限、清理缓存或触发既有任务只复核业务知识。混合操作保留血缘提醒。
-
-常驻任务的创建、配置更新、删除和切换版本会提示复核血缘。启动可指定历史修订，因此也触发复核。仅运行已有版本且字段、规则与绑定均无变化时无需写入。停止和原版本重启只复核业务知识。
-
-钩子只依据工具名标记待复核类别，不解析 SQL 或结果，不访问平台。每个环境每轮最多提醒一次。插件在开发时主动查重并维护字段血缘。首次登记创建资产、字段和规则，已有登记复用并按差异修订。本人持续授权或已批准方案覆盖时，AI 在实际变更生效后预览、提交并双向复查，无需逐次提醒。即使未启用钩子，也按领域技能执行。未授权时主动提出具体方案，移除和恢复须核对相应授权。标记目录每个 UTC 小时最多扫描一次，清理超过 24 小时的空标记。
+钩子只依据工具名标记待复核的轮次，不解析 SQL 或结果，不访问平台。每个环境每轮最多提醒一次。标记目录每个 UTC 小时最多扫描一次，清理超过 24 小时的空标记。
 
 ### 本地文件展开
 
@@ -106,7 +101,7 @@ pnpm install --frozen-lockfile
 make check
 ```
 
-平台 MCP 工具或 `Query` / `Command` 分类变化时，先从对应版本的平台源码同步并核对命令列表，再执行上面的同步与检查。同时检查新增或调整的命令是否可能改变字段依赖、版本绑定或加工规则，按实际用途维护共享的 `hooks/lineage-tools.json`。同步时会拒绝重复、未排序、非命令或血缘自身的工具。
+平台 MCP 工具或 `Query` / `Command` 分类变化时，先从对应版本的平台源码同步并核对命令列表，再执行上面的同步与检查。
 
 ```bash
 python3 scripts/sync-mcp-command-tools.py --registry ../data-platform/backend/internal/transport/mcp/registry.go --write

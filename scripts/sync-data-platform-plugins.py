@@ -26,11 +26,6 @@ def hook_config(name: str) -> bytes:
     commands = json.loads((hooks_dir / "command-tools.json").read_text())
     if not isinstance(commands, list) or not commands or any(not isinstance(item, str) or not re.fullmatch(r"[a-z0-9_]+", item) for item in commands) or commands != sorted(set(commands)):
         raise ValueError("invalid or unsorted knowledge hook command list")
-    lineage = json.loads((hooks_dir / "lineage-tools.json").read_text())
-    if (not isinstance(lineage, list) or not lineage
-            or any(not isinstance(tool, str) or tool not in commands or tool.startswith("lineage_") for tool in lineage)
-            or lineage != sorted(set(lineage))):
-        raise ValueError("expected sorted, unique lineage review triggers from non-lineage commands")
     config = json.loads((hooks_dir / "hooks.json").read_text())
     matcher = "^mcp__" + name.replace("-", "_") + "__(?:" + "|".join(commands) + ")$"
     for event in ("PreToolUse", "PostToolUse"):

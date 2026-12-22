@@ -185,10 +185,7 @@ class PluginEnvironmentTest(unittest.TestCase):
             with self.subTest(plugin=plugin):
                 package = sync.generated_files(plugin)
                 commands = set(json.loads(package["hooks/command-tools.json"]))
-                lineage = set(json.loads(package["hooks/lineage-tools.json"]))
                 self.assertEqual({n for n in commands if n.startswith("resident_")}, set(writes))
-                self.assertEqual(lineage & set(writes),
-                                 set(writes) - {"resident_task_restart_checked", "resident_task_stop_checked"})
                 guide = package["skills/resident-tasks/SKILL.md"].decode()
                 index = package["skills/resident-tasks/references/tools.md"].decode()
                 rows = {}
@@ -213,7 +210,7 @@ class PluginEnvironmentTest(unittest.TestCase):
                 self.assertIn("sourceType=RESIDENT_TASK", notifications)
                 for event in ("FAILED", "EXIT_UNKNOWN", "RESTART_EXHAUSTED", "STALLED", "LAG_GROWTH"):
                     self.assertIn(f"`RESIDENT_{event}`", notifications)
-                for topic in ("workspaces", "lineage", "kafka", "recovery", "scheduled-tasks", "overview"):
+                for topic in ("workspaces", "kafka", "recovery", "scheduled-tasks", "overview"):
                     self.assertIn("../resident-tasks/", package[f"skills/{topic}/SKILL.md"].decode())
 
     def test_resident_python_example_needs_no_credentials_or_sdk_offline(self):
@@ -623,8 +620,7 @@ class KnowledgeReviewHookTest(unittest.TestCase):
                 for query in ("identity_me", "knowledge_search", "connection_tables", "sql_console_query_start",
                               "data_api_query_checked", "workspace_runs", "portal_access_resolve", "portal_group_list",
                               "portal_group_get", "portal_access_get", "portal_access_preview", "unknown_future_tool",
-                              "lineage_resolve", "lineage_trace", "lineage_review", "lineage_changes_get",
-                              "lineage_change_preview", "resident_task_status", "resident_run_log",
+                              "resident_task_status", "resident_run_log",
                               "resident_task_request_get"):
                     self.assertIsNone(re.match(matcher, prefix + query), (plugin, event, query))
                 other = "prod-data-platform" if plugin.startswith("dev-") else "dev-data-platform"
@@ -678,8 +674,6 @@ class KnowledgeReviewHookTest(unittest.TestCase):
         result = self.invoke(plugin, self.stop())
         self.assertEqual(result.get("decision"), "block")
         self.assertIn("dev-data-platform-business-knowledge", result["reason"])
-        self.assertIn("dev-data-platform-lineage", result["reason"])
-        self.assertFalse(list(state.glob("*.lineage")))
         self.assertNotIn("SECRET_NOT_FOR_STORAGE", result["reason"])
         self.assertNotIn("PRIVATE_RESULT_NOT_FOR_STORAGE", result["reason"])
         self.assertEqual(self.invoke(plugin, self.event(plugin, "knowledge_create")), {})
@@ -695,55 +689,28 @@ class KnowledgeReviewHookTest(unittest.TestCase):
         self.assertEqual(self.invoke(plugin, self.event(plugin, "data_api_create", kind="PreToolUse")), {})
         result = self.invoke(plugin, self.stop())
         self.assertEqual(result.get("decision"), "block")
-        self.assertIn("结果未知都不能证明变更生效", result["reason"])
+        self.assertIn("结果未知按原操作核对", result["reason"])
         self.assertEqual(self.invoke(plugin, self.stop(active=True)), {})
         self.assertEqual(self.invoke(plugin, self.event(plugin, "connection_list", turn="query-turn", kind="PreToolUse")), {})
         self.assertEqual(self.invoke(plugin, self.stop(turn="query-turn")), {})
 
-    def test_lineage_queries_and_maintenance_do_not_request_another_lineage_review(self):
+    def test_commands_request_knowledge_review(self):
         for plugin in sync.ENVIRONMENTS:
-            for tool in ("lineage_change_preview", "lineage_resolve", "lineage_trace", "lineage_review", "lineage_changes_get"):
-                self.assertEqual(self.invoke(plugin, self.event(plugin, tool)), {})
-            self.assertEqual(self.invoke(plugin, self.stop()), {})
-            for tool in ("lineage_change_apply_checked", "knowledge_patch", "data_api_cache_clear",
+            for tool in ("knowledge_patch", "data_api_cache_clear",
                          "portal_access_patch", "user_create", "workspace_run_start", "scheduled_task_run_now",
                          "resident_task_stop_checked", "resident_task_restart_checked"):
                 with self.subTest(plugin=plugin, tool=tool):
                     self.assertEqual(self.invoke(plugin, self.event(plugin, tool, turn=tool)), {})
                     reason = self.invoke(plugin, self.stop(turn=tool))["reason"]
                     self.assertIn(plugin + "-business-knowledge", reason)
-                    self.assertNotIn("-lineage", reason)
-                    self.assertIn("主动查重并在授权内维护", reason)
-                    self.assertNotIn("lineage_change_apply_checked", reason)
-
-    def test_lineage_review_scope_and_authorization(self):
-        for plugin in sync.ENVIRONMENTS:
-            hooks = sync.ROOT / "plugins" / plugin / "hooks"
-            triggers = json.loads((hooks / "lineage-tools.json").read_text())
-            self.assertTrue({"data_api_publish", "report_publish_compact",
-                             "scheduled_task_update_safe", "scheduled_task_api_create", "scheduled_task_workspace_create",
-                             "workspace_node_save", "workspace_publish", "sql_console_execute", "doris_sql_execute",
-                             "connection_update", "workspace_update",
-                             "doris_scheduled_job_create", "doris_routine_load_stop_checked"} <= set(triggers))
-            for tool in triggers:
-                with self.subTest(plugin=plugin, tool=tool):
-                    self.assertEqual(self.invoke(plugin, self.event(plugin, tool, turn=tool)), {})
-                    result = self.invoke(plugin, self.stop(turn=tool))
-                    self.assertEqual(result["decision"], "block")
-                    for text in (plugin + "-business-knowledge", plugin + "-lineage", "主动创建和更新", "lineage_resolve",
-                                 "lineage_change_preview", "lineage_change_apply_checked", "双向复查",
-                                 "持续授权", "无变化不写", "授权不足主动提出具体方案",
-                                 "未明确要求线上时不连接线上", "不重放", "区分草稿与发布"):
-                        self.assertIn(text, result["reason"])
 
     def test_mixed_review_keeps_scope_once_per_environment(self):
         dev, prod = "dev-data-platform", "prod-data-platform"
         for plugin, tool in ((dev, "user_update"), (prod, "knowledge_patch"), (dev, "workspace_publish"),
-                             (dev, "lineage_change_apply_checked"), (dev, "knowledge_patch")):
+                             (dev, "knowledge_patch")):
             self.assertEqual(self.invoke(plugin, self.event(plugin, tool, kind="PreToolUse")), {})
-        self.assertNotIn("-lineage", self.invoke(prod, self.stop())["reason"])
-        self.assertIn(dev + "-lineage", self.invoke(dev, self.stop(active=True))["reason"])
-        self.assertEqual(self.invoke(dev, self.event(dev, "lineage_change_apply_checked")), {})
+        self.assertIn(prod + "-business-knowledge", self.invoke(prod, self.stop())["reason"])
+        self.assertIn(dev + "-business-knowledge", self.invoke(dev, self.stop(active=True))["reason"])
         self.assertEqual(self.invoke(dev, self.stop(active=True)), {})
 
     def test_portal_preview_does_not_trigger_review_but_applying_does(self):

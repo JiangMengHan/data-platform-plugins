@@ -41,7 +41,7 @@ func run(mode, root, data string, in io.Reader) object {
 		if mode == "local-file" {
 			return deny("本地配置文件展开钩子不可用，请核对插件安装和输入格式。")
 		}
-		return object{"systemMessage": "数据平台知识与血缘复核钩子不可用，本轮可能未执行结束前复核。请核对插件安装和数据目录权限。"}
+		return object{"systemMessage": "数据平台知识复核钩子不可用，本轮可能未执行结束前复核。请核对插件安装和数据目录权限。"}
 	}
 	// Keep the input bounded even when a tool result is attached to PostToolUse.
 	const maxEvent = 64 << 20
