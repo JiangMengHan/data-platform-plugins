@@ -93,7 +93,7 @@
 | 文本与空值 | 核对长度单位和非空约束。未知长度或可空性不能按样本推断。运行时逐行校验，后续批次失败不会撤销先前提交。 |
 | 日期时间 | MySQL、MariaDB 原始 TIMESTAMP(0～6) 可直接写入兼容的 DATETIME。采用来源连接会话显示的时间，保留小数秒。较低精度只允许移除尾零，不能丢失有效位。SQL Server 的 TIMESTAMP 是行版本，不按时间处理。 |
 | Doris 顺序列 | 核对 `keyColumns`、`sequenceColumn` 和 `sequenceType`。`function_column.sequence_col` 映射普通非键整数、日期或日期时间列时，默认每行提供非空原值，沿用原生导入，无需额外映射参数。仅配置隐藏顺序列 `function_column.sequence_type` 的目标暂不支持。 |
-| 其他引擎 | MySQL、MariaDB、SQL Server 追加，主键或唯一键冲突时报错。ClickHouse 仅支持适配的本地表引擎，不假设按主键去重。核对 SQL Server 和 ClickHouse 来源中不受支持的隐藏列与外部表。 |
+| 其他引擎 | MySQL、MariaDB、SQL Server 追加，主键或唯一键冲突时报错。ClickHouse 仅支持适配的本地表引擎，不假设按主键去重。导入来源可读取数据库账号可查的视图。直接引用 SQL Server 和 ClickHouse 基础表时仍核对隐藏列与外部表限制。 |
 
 同键较旧的顺序值被接收后可能不改变目标行，顺序值相等时可能覆盖。若同一秒可发生多次变更，核实业务能否接受相同顺序值下的结果。无法确定时说明风险，不能保证一定按业务先后保留。
 

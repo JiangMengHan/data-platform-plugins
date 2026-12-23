@@ -25,7 +25,7 @@
 - MySQL、MariaDB、ClickHouse、Doris 普通查询默认只访问选定库。仅 `data_api_workbench_query` 可对未固定库的 MySQL 连接显式传 `readDatabases`，仅对本次查询生效。MySQL 分库导入另用[显式发布清单](import-source.md)。SQL Server 查询可用 `database.schema.table`，系统 Schema 和账号权限仍校验。不能据此推断写入接口也能跨库。
 - 模板编译不能保证每个渲染结果都通过审查。按业务需要覆盖空数组、必填值、条件切换和最宽分支。调试时保留同一组精确参数，避免将输入变化误判为规则变化。
 - 普通互动查询上限 20000 行、8 MiB、200 列、单值 1 MiB、100 万单元格，通常最多 30 秒，连接更短时按较短期限。普通交互查询整棵调用树（含前置、子查询、中间结果及复制）的上限为 16 万行、64 MiB、500 万单元格、1000 万工作量和 128 次调用。受托调用可以有更低的预算。最终结果只有 100 行也可能超限。先在库内过滤、去重、聚合或物化，勿拆页伪装成一次完整结果。
-- 来源对象还有引擎级检查。导入中 MySQL、MariaDB、Doris 要核实基础表；可在导出或其他入口访问的视图不当然可导入。无法证明权限或对象类型时停在设计阶段。
+- 工作台、保存版、发布版和已授权的导入来源查询可以读取连接账号有权查询的视图。平台检查 SQL 直接引用的库和对象，视图内部引用由数据库按其权限规则解析。读取视图不授权直接读取底表。分析计划可能需要额外的数据库权限。ClickHouse 直接引用的物理表仍限支持的本地引擎。导入目标仍须为基础表。
 
 ## 只读函数和发布版本
 
@@ -38,7 +38,7 @@
 
 ## 临时跨库查询
 
-已获准查看同一 MySQL 连接上的两个库时，先核实工具确有 `readDatabases`，连接未固定库，涉及的每张表均为账号可读的基础表。例如 `database` 选 `orders00`，`readDatabases` 传 `["orders00","orders01"]`，用 `SELECT id FROM orders00.orders UNION ALL SELECT id FROM orders01.orders LIMIT 0` 核实返回列。
+已获准查看同一 MySQL 连接上的两个库时，先核实工具确有 `readDatabases`，连接未固定库，直接引用的表或视图均在授权范围内。例如 `database` 选 `orders00`，`readDatabases` 传 `["orders00","orders01"]`，用 `SELECT id FROM orders00.orders UNION ALL SELECT id FROM orders01.orders LIMIT 0` 核实返回列。
 
 库清单最多 256 项，必须含当前库。精确匹配，不重复，不用通配符。省略或空数组仍限当前库。不能用于 `data_api_workbench_analysis`、已发布查询、SQL 控制台、导出或定时导入。`importDatabases` 是另一种授权，只让任务逐来源选库。
 

@@ -27,7 +27,7 @@
 
 `object` 是嵌套对象，不是JSON字符串；不要将database/table放到根级。SQL Server 连接不固定数据库，使用列表返回的模式限定表名；数据库目录受账号的元数据可见性影响，已知库名也可直接作为 `object.database`，实际访问由 SQL Server 鉴权。列库不要求object。
 
-连接列表用根级 `page` / `pageSize`：page从1开始，pageSize默认20、最多100。表定位/筛选使用 `object` 内实际声明的keyword/page等字段。预览的 `object.limit` 为1～100，默认20，是样本行数，不是通用pageSize。看到truncated时如实说明元数据或样本不完整，不分页拼接样本充当完整业务查询。
+连接列表用根级 `page` / `pageSize`：page从1开始，pageSize默认20、最多100。表定位/筛选使用 `object` 内实际声明的keyword/page等字段。预览表或视图时，`object.table` 传列表中的名称。`object.limit` 为1～100，默认20，是样本行数，不是通用pageSize。看到truncated时如实说明元数据或样本不完整，不分页拼接样本充当完整业务查询。
 
 `connection_group_list({})` 返回 `items`，每组包含 `id`、`name`、`revision` 和 `connectionCount`。`connection_list` 与 `connection_candidates` 可用根级 `groupId` 按分组筛选，或用 `ungrouped:true` 查未分组连接，两者不能同时使用；都不填返回全部。连接结果中的 `groupId`/`groupName` 为空表示未分组，分组只用于组织，不赋予访问权限。
 
@@ -58,7 +58,7 @@ MariaDB 读取停止状态未知时，平台无法可靠识别断线后的原实
 }
 ```
 
-- 当前库 `database` 必须在清单内。未限定库名的表按当前库解析。最多 256 个精确、不重复库名，不能填通配符、系统库或平台元数据库。数据库账号仍需有权读取全部基础表。任一对象越界、不可读或为视图时整条请求失败。零行结果也检查这些条件。
+- 当前库 `database` 必须在清单内。未限定库名的表按当前库解析。最多 256 个精确、不重复库名，不能填通配符、系统库或平台元数据库。直接引用的表或视图须在清单范围内，任一对象越界或不可读时整条请求失败。视图内部引用及访问权限由数据库判定。零行结果也检查这些条件。
 - 省略或空数组仍限单库。固定库连接不能借此切换或扩大范围。签名缺少字段或越界时，不自动改用更高权限入口。分析、已发布接口、SQL 导出、写入和定时导入均不继承这个清单。网页上的数据接口只读工作台可选择额外的库，独立 SQL 工作台入口不同。
 - 周期同步应对照[分库导入](../../apis/references/import-source.md)，通过已发布的 `importDatabases` 和逐项 `sourceDatabase` 选择来源。先比较所有分库的字段、精度与业务键，再按库对账。导入授权和一次性跨库查询授权相互独立。
 

@@ -21,12 +21,12 @@
 | `connection_group_update` | 命令·确认 | 确认后按分组 id 和最新 revision 修改名称。 | `id` `revision` `confirmed` `name` | `attemptId` |
 | `connection_list` | 查询 | 按 page/pageSize 分页列出已保存连接；id 用于连接详情和库表发现。enabled 是配置、available 是凭据等平台条件，lastTest 是历史测试，均不是实时数据库健康。 | — | `enabled` `groupId` `keyword` `page` `pageSize` `type` `ungrouped` |
 | `connection_namespaces` | 查询 | 按 id 列出当前账号可见的数据库，最小输入为 {"id":"连接ID"}，不需要object。实际访问权限由数据库判定；SQL Server 也可指定已知库名。 | `id` | `object` |
-| `connection_preview` | 查询 | 读取基础表的有界样本；输入 id 和 object:{database:数据库名,table:表名,limit:20}。limit为1～100，样本不代表完整查询结果。 | `id` `object` | — |
+| `connection_preview` | 查询 | 按数据库账号权限预览表或视图。输入 id 和 object:{database:数据库名,table:表名或视图名,limit:20}。limit为1～100，样本不代表完整查询结果。 | `id` `object` | — |
 | `connection_primary_doris_get` | 查询 | 读取当前主Doris默认连接，无参数；主设置不改变已有接口/作业的固定连接绑定。 | — | — |
 | `connection_primary_doris_set` | 命令·确认 | 确认后通过input指定主Doris默认连接及修订；已有接口固定绑定保持原值。 | `confirmed` `input` | `attemptId` |
 | `connection_set_enabled` | 命令·确认 | 确认后按连接id/revision设置enabled；先核对依赖，不隐式运行连接测试。 | `id` `revision` `confirmed` `enabled` | `attemptId` |
 | `connection_table_ddl` | 查询 | 读取建表定义，不执行DDL；输入 id 和 object:{database:数据库名,table:列表结果中的表名}。 Doris 仅 internal 且受回显限制。SQL Server 基础表仅合成部分定义。MySQL、MariaDB、ClickHouse 请改查字段。 | `id` `object` | — |
-| `connection_tables` | 查询 | 列出数据库的表；输入 id 和 object:{database:列库结果中的数据库名}。筛选 keyword/page 位于 object 内，不在根级。 | `id` `object` | — |
+| `connection_tables` | 查询 | 列出数据库的表和视图。输入 id 和 object:{database:列库结果中的数据库名}。筛选 keyword/page 位于 object 内，不在根级。 | `id` `object` | — |
 | `connection_test` | 测试并记录观测 | 管理员按 id 测试平台到已保存数据库的连接；可能更新最近测试观测，不修改连接配置或启用状态。结果仅表示当次测试。 | `id` | — |
 | `connection_test_draft` | 测试·换密时消费引用 | 测试完整草稿及其会话参数，不保存或启用草稿、不覆盖已保存连接的测试观测；沿用密码用keep和既有id/revision。替换密码时单次消费绑定完整计划的受保护输入引用，重试须重新填写。testedRuntimeGeneration=0表示未绑定保存代次。 | `poolConfig` `name` `credentialAction` `type` `host` `port` `username` `tlsMode` | `allowEmptyPassword` `database` `description` `doris` `groupId` `id` `identifier` `inputRef` `revision` `sessionParameters` `ssh` |
 | `connection_types` | 查询 | 读取数据库类型和当前能力；开始连接发现、选择数据库方言时使用。 | — | — |

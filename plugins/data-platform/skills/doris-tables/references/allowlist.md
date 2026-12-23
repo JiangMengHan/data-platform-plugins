@@ -14,7 +14,7 @@
 
 | 场景 | 识别的语句或形式 | 附加条件 |
 |---|---|---|
-| 数据 | `SELECT`、`EXPLAIN SELECT` | 还需通过受控查询解析，禁止未绑定占位符。每个实际来源按 Catalog、库、表核对为基础表。CTE 别名与真实表分别解析。 |
+| 数据 | `SELECT`、`EXPLAIN SELECT` | 还需通过受控查询解析，禁止未绑定占位符。按 Catalog 和库核对直接引用的表或视图。视图能否查询由数据库账号权限决定。CTE 别名与真实表分别解析。 |
 | 目录和对象 | `SHOW CATALOGS`、`SHOW DATABASES`、`SHOW [FULL] TABLES`、`SHOW COLUMNS`、`SHOW INDEX`、`DESC` / `DESCRIBE`、`SHOW PARTITIONS` | 目录、库和对象分别核对。能列出对象不代表有权读取内容。 |
 | 安全定义 | `SHOW CREATE DATABASE`、`SHOW CREATE TABLE`、`SHOW CREATE VIEW` | 返回前再次解析定义。原生内部 OLAP 表需符合可展示属性范围，视图需来源可核对，不能把拒绝回显当作表不存在。 |
 | 表和任务 | `SHOW TABLE STATUS`、`SHOW DYNAMIC PARTITION TABLES`、`SHOW DATA`、`SHOW TABLETS FROM 表`、`SHOW TABLE STATS 表`、`SHOW COLUMN STATS 表` | 仅内部 Catalog。TABLE STATUS 支持 LIKE，拒绝 WHERE。DATA 不接受 ALL 或属性。表统计需表名，不能只填数字 ID。 |

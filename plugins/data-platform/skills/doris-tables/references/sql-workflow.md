@@ -16,7 +16,7 @@
 {"connectionId":"<connectionId>","expectedRuntimeGeneration":2,"primaryRevision":3,"namespace":{"catalog":"internal","database":"analytics"},"sql":"SHOW FULL TABLES FROM `analytics`"}
 ```
 
-将对象浏览、`DESCRIBE`、`SHOW PARTITIONS`、受保护的 `SHOW CREATE TABLE` 和经审查的 SELECT 交给 `doris_sql_query`。Query 不产生平台操作审计；结果有行数、字节和类型上限，超过则明确失败。外部对象 DDL 或不能证明不含秘密的属性可能无法查看；视图、函数、复杂 SELECT 的可用范围以服务端审查为准，不能绕过限制。精确整数和小数返回文本，不能转成 JavaScript Number 再输出。
+将对象浏览、`DESCRIBE`、`SHOW PARTITIONS`、受保护的 `SHOW CREATE TABLE` 和经审查的 SELECT 交给 `doris_sql_query`。Query 不产生平台操作审计；结果有行数、字节和类型上限，超过则明确失败。外部对象 DDL 或不能证明不含秘密的属性可能无法查看；SELECT 和 EXPLAIN 可引用连接范围内的视图，权限由数据库判定。查看视图定义、统计和写入命令仍按各自规则核对。精确整数和小数返回文本，不能转成 JavaScript Number 再输出。
 
 支持的管理元数据还包括：`SHOW DYNAMIC PARTITION TABLES [FROM db]`、`SHOW DATA [FROM db.table]`、`SHOW TABLETS FROM db.table`、`SHOW INDEX FROM db.table`、`SHOW TABLE STATS db.table`、`SHOW COLUMN STATS db.table`、`SHOW CREATE VIEW db.view`、`SHOW LOAD FROM db`、`SHOW [ALL] ROUTINE LOAD`、`SHOW ROUTINE LOAD TASK`、`SHOW [FULL] PROCESSLIST`、`SHOW DATA TYPES`、`SHOW CHARSET`、`SHOW COLLATION` 和 `SHOW ENGINES`。具体 SQL 与结果字段以目标 Doris 版本为准，表级语句应提供准确库表；未显式给出数据库的 `SHOW DATA` 等库级语句须在 `namespace.database` 选择库。数据量、动态分区、Tablet、统计和导入作业查询目前限内部 Catalog；表/列统计包含数据分布，只允许经核验的基础表，不能借视图隐藏跨库来源。
 
